@@ -9,8 +9,9 @@ import java.util.Locale;
  * 0-0x1B7 and 851.0250 + 25 kHz for 0x1B8-0x22F; splinter systems 851.0000 + 25 kHz for 0-0x257 and 866.0125 + 25 kHz
  * for 0x258-0x2CF. All three add 0x2D0-0x2F7 = 866.0000 +, 0x32F-0x33F = 867.0000 +, 0x3C1-0x3FE = 867.4250 + (25 kHz
  * steps) and 0x3BE = 868.9750. 900 MHz: 935.0125 + 12.5 kHz x channel, channels 0-0x1DE. VHF/UHF ("OBT"): set per
- * system, receive channels {@code offset} and up are {@code base + spacing x (channel - offset)}; the 380 channels below
- * {@code offset} are the radios' transmit channels. Numbers from trunk-recorder's band plans (see NOTICE.txt).
+ * system as one or more rows of base, spacing and offset (as Unitrunker's custom band plan): a receive channel uses the
+ * row with the highest offset at or below it, {@code base + spacing x (channel - offset)}; the 380 channels below the
+ * lowest offset are the radios' transmit channels. Numbers from trunk-recorder's band plans (see NOTICE.txt).
  */
 public final class Type2BandPlan {
     public enum Kind {
@@ -24,12 +25,31 @@ public final class Type2BandPlan {
     }
 
     public final Kind kind;
+    /** The first VHF/UHF row (the lowest offset). */
     public final long baseHz, spacingHz;
     public final int offset;
+    /** VHF/UHF rows {offset, base Hz, spacing Hz}, sorted by offset. Rows without a base or spacing are left out. */
+    final long[][] rows;
 
     public Type2BandPlan(Kind kind, long baseHz, long spacingHz, int offset) {
-        this.kind = kind; this.baseHz = baseHz; this.spacingHz = spacingHz; this.offset = offset;
+        this(kind, new long[][]{{offset, baseHz, spacingHz}});
     }
+
+    /** {@code rows}: {offset, base Hz, spacing Hz} each, in any order (a Unitrunker custom band plan can have several). */
+    public Type2BandPlan(Kind kind, long[][] rows) {
+        java.util.List<long[]> ok = new java.util.ArrayList<>();
+        if (rows != null) for (long[] r : rows) if (r != null && r.length == 3 && r[0] >= 0 && r[0] <= 0x3FF && r[1] > 0 && r[2] > 0) ok.add(r.clone());
+        ok.sort(java.util.Comparator.comparingLong(r -> r[0]));
+        this.kind = kind;
+        this.rows = ok.toArray(new long[0][]);
+        long[] first = this.rows.length > 0 ? this.rows[0] : null;
+        this.offset = first != null ? (int) first[0] : rows != null && rows.length > 0 && rows[0] != null && rows[0].length == 3 ? (int) rows[0][0] : 380;
+        this.baseHz = first != null ? first[1] : 0;
+        this.spacingHz = first != null ? first[2] : 0;
+    }
+
+    /** Number of VHF/UHF rows in use. */
+    public int rowCount() { return rows.length; }
 
     public static Type2BandPlan of(Kind k) { return new Type2BandPlan(k, 0, 0, 0); }
 
@@ -45,7 +65,12 @@ public final class Type2BandPlan {
         if (ch < 0 || ch > 0x3FF) return 0;
         switch (kind) {
             case B900: return ch <= 0x1DE ? 935_012_500L + 12_500L * ch : 0;
-            case OBT: return isReceive(ch) ? baseHz + spacingHz * (ch - offset) : 0;
+            case OBT: {
+                if (!isReceive(ch)) return 0;
+                long[] use = rows[0];
+                for (long[] r : rows) if (r[0] <= ch) use = r;
+                return use[1] + use[2] * (ch - use[0]);
+            }
             case AUTO: return 0;
             default: break;
         }
@@ -60,7 +85,7 @@ public final class Type2BandPlan {
         };
     }
 
-    boolean isReceive(int ch) { return spacingHz > 0 && baseHz > 0 && ch >= offset && ch < 0x2F8; }
+    boolean isReceive(int ch) { return rows.length > 0 && ch >= offset && ch < 0x2F8; }
 
     /** An OBT radio transmit channel (the first word of a VHF/UHF grant). */
     public boolean isTransmit(int ch) { return kind == Kind.OBT && offset > 0 && ch >= Math.max(0, offset - 380) && ch < offset; }
@@ -69,6 +94,11 @@ public final class Type2BandPlan {
     public boolean isChannel(int ch) { return frequency(ch) > 0; }
 
     @Override public String toString() {
-        return kind == Kind.OBT ? String.format(Locale.ROOT, "VHF/UHF base %.5f MHz, spacing %.2f kHz, offset %d", baseHz / 1e6, spacingHz / 1e3, offset) : kind.key;
+        if (kind != Kind.OBT) return kind.key;
+        if (rows.length == 0) return "VHF/UHF (no band plan entered)";
+        StringBuilder b = new StringBuilder("VHF/UHF");
+        for (int i = 0; i < rows.length; i++)
+            b.append(i == 0 ? " " : "; ").append(String.format(Locale.ROOT, "base %.5f MHz, spacing %.2f kHz, offset %d", rows[i][1] / 1e6, rows[i][2] / 1e3, rows[i][0]));
+        return b.toString();
     }
 }

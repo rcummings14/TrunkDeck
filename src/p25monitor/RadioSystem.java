@@ -78,6 +78,8 @@ public class RadioSystem {
     /** VHF/UHF (OBT) band plan: first receive frequency, channel spacing, and the channel number of the first receive channel. */
     public double obtBaseMHz, obtSpacingKHz;
     public int obtOffset = 380;
+    /** More VHF/UHF band plan rows after the first, {base MHz, spacing kHz, offset} each (a Unitrunker custom band plan can have several). */
+    public List<double[]> obtMore = new ArrayList<>();
     public List<Double> controlChannelsMHz = new ArrayList<>();
     /** Conventional channels. Empty on a trunked system. */
     public List<Channel> channels = new ArrayList<>();
@@ -158,8 +160,19 @@ public class RadioSystem {
     }
 
     public p25monitor.motorola.Type2BandPlan type2BandPlan() {
-        return new p25monitor.motorola.Type2BandPlan(p25monitor.motorola.Type2BandPlan.Kind.of(type2Plan),
-                Math.round(obtBaseMHz * 1e6), Math.round(obtSpacingKHz * 1e3), obtOffset);
+        long[][] rows = new long[1 + obtMore.size()][];
+        rows[0] = new long[]{obtOffset, Math.round(obtBaseMHz * 1e6), Math.round(obtSpacingKHz * 1e3)};
+        for (int i = 0; i < obtMore.size(); i++) { double[] r = obtMore.get(i); rows[i + 1] = new long[]{Math.round(r[2]), Math.round(r[0] * 1e6), Math.round(r[1] * 1e3)}; }
+        return new p25monitor.motorola.Type2BandPlan(p25monitor.motorola.Type2BandPlan.Kind.of(type2Plan), rows);
+    }
+
+    /** VHF/UHF band plan rows as typed on the Systems page: "141.01500, 15.0, 380; 151.73000, 15.0, 579". Empty without a base. */
+    public String obtText() {
+        if (obtBaseMHz <= 0) return "";
+        StringJoiner j = new StringJoiner("; ");
+        j.add(fmt(obtBaseMHz) + ", " + obtSpacingKHz + ", " + obtOffset);
+        for (double[] r : obtMore) j.add(fmt(r[0]) + ", " + r[1] + ", " + (int) r[2]);
+        return j.toString();
     }
 
     /** NXDN channel number to Hz from {@link #nxdnChannels}, or 0. */
@@ -458,6 +471,11 @@ public class RadioSystem {
             p.setProperty("obtBase", fmt(obtBaseMHz));
             p.setProperty("obtSpacing", String.valueOf(obtSpacingKHz));
             p.setProperty("obtOffset", String.valueOf(obtOffset));
+            if (!obtMore.isEmpty()) {
+                StringJoiner j = new StringJoiner(";");
+                for (double[] r : obtMore) j.add(fmt(r[0]) + "," + r[1] + "," + (int) r[2]);
+                p.setProperty("obtMore", j.toString());
+            }
         }
         if (edacs()) p.setProperty("edacsMode", p25monitor.edacs.EdacsSite.Mode.of(edacsMode).key);
         if (channelNumbers() && !nxdnChannels.isEmpty()) {
@@ -515,6 +533,10 @@ public class RadioSystem {
         try { s.obtBaseMHz = Double.parseDouble(p.getProperty("obtBase", "0").trim()); } catch (Exception ignored) {}
         try { s.obtSpacingKHz = Double.parseDouble(p.getProperty("obtSpacing", "0").trim()); } catch (Exception ignored) {}
         try { s.obtOffset = Integer.parseInt(p.getProperty("obtOffset", "380").trim()); } catch (Exception ignored) {}
+        for (String row : p.getProperty("obtMore", "").split(";")) {
+            String[] v = row.split(",");
+            if (v.length == 3) try { s.obtMore.add(new double[]{Double.parseDouble(v[0].trim()), Double.parseDouble(v[1].trim()), Integer.parseInt(v[2].trim())}); } catch (NumberFormatException ignored) {}
+        }
         for (String pair : p.getProperty("nxdnChannels", "").split(",")) {
             String[] kv = pair.split("=");
             if (kv.length == 2) try { s.nxdnChannels.put(Integer.parseInt(kv[0].trim()), Double.parseDouble(kv[1].trim())); } catch (NumberFormatException ignored) {}

@@ -17,7 +17,7 @@ public class SystemsPage extends JPanel {
     final JComboBox<String> type2Plan = new JComboBox<>(new String[]{"Auto (800 / 900 MHz)", "800 MHz rebanded", "800 MHz standard", "800 MHz splinter", "900 MHz", "VHF / UHF (custom)"});
     static final String[] TYPE2_PLANS = {"auto", "800reband", "800standard", "800splinter", "900", "obt"};
     /** VHF/UHF Type II band plan: "base MHz, spacing kHz, offset". */
-    final JTextField obtPlan = new JTextField(16);
+    final JTextField obtPlan = new JTextField(30);
     final JComboBox<String> dmrFlavor = new JComboBox<>(new String[]{"Tier III", "Capacity Plus", "Connect Plus", "XPT"});
     final JComboBox<String> dmrSlot = new JComboBox<>(new String[]{"Both timeslots", "Timeslot 1", "Timeslot 2"});
     /** Analog FM noise squelch level, 1 (opens easiest) to 10 (strongest signal only). */
@@ -133,7 +133,9 @@ public class SystemsPage extends JPanel {
         });
         dmrFlavor.addActionListener(e -> { if (kindBox.getSelectedIndex() == 3) showKind(3); });
         type2Plan.addActionListener(e -> { if (kindBox.getSelectedIndex() == 7) showKind(7); });
-        obtPlan.putClientProperty("JTextField.placeholderText", "base MHz, spacing kHz, offset - e.g. 136.0000, 12.5, 380");
+        obtPlan.putClientProperty("JTextField.placeholderText", "base MHz, spacing kHz, offset; next row... - e.g. 136.0000, 12.5, 380");
+        obtPlan.setToolTipText("<html>One row: base MHz, spacing kHz, offset. Several rows (as Unitrunker's custom band plan): separate them with ;<br>"
+                + "for example 141.01500, 15.0, 380; 151.73000, 15.0, 579; 154.32000, 15.0, 632. You can also paste Unitrunker's table.</html>");
         dmrFlavor.setPrototypeDisplayValue("Capacity Plus");
         dmrSlot.setPrototypeDisplayValue("Both timeslots");
         JSpinner.DefaultEditor trafficEditor = (JSpinner.DefaultEditor) traffic.getEditor();
@@ -398,7 +400,7 @@ public class SystemsPage extends JPanel {
         dmrHelp.setText(helpHtml(edacs
                 ? "How the site numbers its talkgroups and radios. RadioReference says which: EDACS Standard and Networked are Standard; Extended Addressing is EA. Pick an ESK option only if the listing mentions ESK. If calls show talkgroups that make no sense, try another one."
                 : type2
-                ? (obt ? "VHF/UHF systems use their own band plan: copy the base frequency, spacing and offset from the system's RadioReference page. (untested)"
+                ? (obt ? "VHF/UHF systems use their own band plan: copy the base frequency, spacing and offset from the system's RadioReference page. Several rows (for example Unitrunker's custom band plan) are separated with ; - or paste Unitrunker's table as it is. (untested)"
                        : "Turns the channel numbers in grants into frequencies. Auto picks 800 or 900 MHz from the control channel and checks the 800 MHz variant against the channel number the site announces. (untested)")
                 : analog
                 ? "1 opens on the weakest signals, 10 needs a strong, clean signal. Raise it if static opens the squelch; lower it if weak transmissions are missed. 5 is the default."
@@ -447,7 +449,7 @@ public class SystemsPage extends JPanel {
         showLockout(s);
         edacsMode.setSelectedItem(p25monitor.edacs.EdacsSite.Mode.of(s.edacsMode));
         type2Plan.setSelectedIndex(Math.max(0, java.util.Arrays.asList(TYPE2_PLANS).indexOf(p25monitor.motorola.Type2BandPlan.Kind.of(s.type2Plan).key)));
-        obtPlan.setText(s.obtBaseMHz > 0 ? RadioSystem.fmt(s.obtBaseMHz) + ", " + s.obtSpacingKHz + ", " + s.obtOffset : "");
+        obtPlan.setText(s.obtText());
         showKind(kind);
         nac.setText(s.dmr() && s.colorCode >= 0 ? String.valueOf(s.colorCode) : s.nac);
         wacn.setText(s.wacn); sysId.setText(s.sysId); rfss.setText(s.rfss); siteNo.setText(s.siteNumber);
@@ -534,11 +536,12 @@ public class SystemsPage extends JPanel {
             JOptionPane.showMessageDialog(f, "CTCSS: " + nac.getText().trim() + " is not a standard tone.\nExample: 100.0", "Check the tone", JOptionPane.WARNING_MESSAGE);
             return false;
         }
-        double[] obt = null;
+        double[][] obt = null;
         if (kind == 7 && type2Plan.getSelectedIndex() == 5) {
             obt = parseObt(obtPlan.getText());
             if (obt == null) {
-                JOptionPane.showMessageDialog(f, "VHF/UHF band plan: enter base MHz, spacing kHz and offset.\nExample: 136.0000, 12.5, 380", "Check the band plan", JOptionPane.WARNING_MESSAGE);
+                JOptionPane.showMessageDialog(f, "VHF/UHF band plan: enter base MHz, spacing kHz and offset for each row, rows separated with ;\n"
+                        + "Example: 136.0000, 12.5, 380\nSeveral rows: 141.01500, 15.0, 380; 151.73000, 15.0, 579", "Check the band plan", JOptionPane.WARNING_MESSAGE);
                 return false;
             }
         }
@@ -565,10 +568,21 @@ public class SystemsPage extends JPanel {
             return false;
         }
         if (name.getText().isBlank()) { JOptionPane.showMessageDialog(f, "Give the system a name."); return false; }
+        if (kind == 7 && needsObtPlan(TYPE2_PLANS[Math.max(0, type2Plan.getSelectedIndex())], s.controlChannelsMHz)) {
+            JOptionPane.showMessageDialog(f, "<html><body style='width:420px'>This control channel is not on 800 or 900 MHz, so Auto can't work out the channel frequencies "
+                    + "and no talkgroups would show.<br><br>Set <b>Band plan</b> to <b>VHF/UHF</b> and enter the system's band plan: base MHz, spacing kHz and offset "
+                    + "(RadioReference or Unitrunker list it). Several rows are separated with ; - for example<br>141.01500, 15.0, 380; 151.73000, 15.0, 579</body></html>",
+                    "Band plan needed", JOptionPane.WARNING_MESSAGE);
+            return false;
+        }
         s.kind = switch (kind) { case 1 -> RadioSystem.CONVENTIONAL; case 2 -> RadioSystem.DMR; case 3 -> RadioSystem.DMR_TRUNK; case 4 -> RadioSystem.NXDN; case 5 -> RadioSystem.NXDN_TRUNK; case 6 -> RadioSystem.ANALOG; case 7 -> RadioSystem.TYPE2; case 8 -> RadioSystem.EDACS; case 9 -> RadioSystem.FUSION; default -> RadioSystem.TRUNKED; };
         s.edacsMode = ((p25monitor.edacs.EdacsSite.Mode) edacsMode.getSelectedItem()).key;
         s.type2Plan = TYPE2_PLANS[Math.max(0, type2Plan.getSelectedIndex())];
-        if (obt != null) { s.obtBaseMHz = obt[0]; s.obtSpacingKHz = obt[1]; s.obtOffset = (int) obt[2]; }
+        if (obt != null) {
+            s.obtBaseMHz = obt[0][0]; s.obtSpacingKHz = obt[0][1]; s.obtOffset = (int) obt[0][2];
+            s.obtMore = new ArrayList<>();
+            for (int i = 1; i < obt.length; i++) s.obtMore.add(obt[i]);
+        }
         s.nxdnChannels = table;
         s.dmrFlavor = switch (dmrFlavor.getSelectedIndex()) { case 1 -> "capplus"; case 2 -> "conplus"; case 3 -> "xpt"; default -> "tier3"; };
         s.timeslot = dmrSlot.getSelectedIndex();
@@ -626,16 +640,37 @@ public class SystemsPage extends JPanel {
         return true;
     }
 
-    /** "136.0000, 12.5, 380" -> {base MHz, spacing kHz, offset}, or null when it is not three sensible numbers. */
-    public static double[] parseObt(String text) {
-        String[] p = text == null ? new String[0] : text.trim().split("[,;\\s]+");
-        if (p.length != 3) return null;
+    /**
+     * VHF/UHF band plan text to rows of {base MHz, spacing kHz, offset}, sorted by offset, or null when it is not groups
+     * of three sensible numbers. One row: "136.0000, 12.5, 380". Several: "141.015, 15, 380; 151.73, 15, 579". A table
+     * pasted from Unitrunker ("Base Spacing Offset" and one row per line) works too: words are skipped.
+     */
+    public static double[][] parseObt(String text) {
+        java.util.List<String> nums = new ArrayList<>();
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\d+(?:\\.\\d+)?").matcher(text == null ? "" : text);
+        while (m.find()) nums.add(m.group());
+        if (nums.isEmpty() || nums.size() % 3 != 0 || nums.size() > 3 * 16) return null;
+        double[][] rows = new double[nums.size() / 3][];
+        java.util.Set<Integer> offsets = new java.util.HashSet<>();
         try {
-            double base = Double.parseDouble(p[0]), sp = Double.parseDouble(p[1]);
-            int off = Integer.parseInt(p[2]);
-            if (base < 30 || base > 1000 || sp <= 0 || sp > 100 || off < 0 || off > 1023) return null;
-            return new double[]{base, sp, off};
+            for (int i = 0; i < rows.length; i++) {
+                double base = Double.parseDouble(nums.get(3 * i)), sp = Double.parseDouble(nums.get(3 * i + 1));
+                String o = nums.get(3 * i + 2);
+                if (o.contains(".")) return null;
+                int off = Integer.parseInt(o);
+                if (base < 30 || base > 1000 || sp <= 0 || sp > 100 || off < 0 || off > 1023 || !offsets.add(off)) return null;
+                rows[i] = new double[]{base, sp, off};
+            }
         } catch (NumberFormatException e) { return null; }
+        java.util.Arrays.sort(rows, java.util.Comparator.comparingDouble(r -> r[2]));
+        return rows;
+    }
+
+    /** Type II on Auto with a control channel outside 800 / 900 MHz: Auto has no plan for it, so the VHF/UHF band plan is needed. */
+    public static boolean needsObtPlan(String plan, java.util.List<Double> controlMHz) {
+        if (p25monitor.motorola.Type2BandPlan.Kind.of(plan) != p25monitor.motorola.Type2BandPlan.Kind.AUTO || controlMHz == null) return false;
+        for (double mhz : controlMHz) if (p25monitor.motorola.Type2BandPlan.guess(Math.round(mhz * 1e6)) == p25monitor.motorola.Type2BandPlan.Kind.OBT) return true;
+        return false;
     }
 
     /** The system settings the radio engine only reads when it starts (tuning plan, control-channel hunt or conventional channels, demodulator). */
@@ -705,6 +740,8 @@ public class SystemsPage extends JPanel {
         s.dmrFlavor = o.dmrFlavor; s.colorCode = o.colorCode; s.timeslot = o.timeslot; s.squelch = o.squelch; s.scanDelay = o.scanDelay; s.scanDwell = o.scanDwell; s.lockout.addAll(o.lockout);
         s.edacsMode = o.edacsMode;
         s.type2Plan = o.type2Plan; s.obtBaseMHz = o.obtBaseMHz; s.obtSpacingKHz = o.obtSpacingKHz; s.obtOffset = o.obtOffset;
+        s.obtMore = new ArrayList<>();
+        for (double[] r : o.obtMore) s.obtMore.add(r.clone());
         s.nxdnChannels = new java.util.TreeMap<>(o.nxdnChannels);
         s.rrSid = o.rrSid; s.rrSites = o.rrSites; s.rrUpdated = o.rrUpdated; s.rrSeen = o.rrSeen;
         for (Talkgroup t : o.talkgroups) {

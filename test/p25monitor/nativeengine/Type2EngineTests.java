@@ -78,6 +78,29 @@ public final class Type2EngineTests {
         check(back.type2() && back.type2BandPlan().frequency(381) == 136_012_500L, "kind and VHF/UHF band plan survive save and load: " + back.type2BandPlan());
         check(p25monitor.SystemsPage.parseObt("136.0000, 12.5, 380") != null && p25monitor.SystemsPage.parseObt("136") == null, "band plan text: base, spacing, offset");
 
+        // several rows: typed with ; or pasted from Unitrunker's custom band plan table
+        double[][] typed = p25monitor.SystemsPage.parseObt("154.32000, 15.0, 632; 141.01500, 15.0, 380; 151.73000, 15.0, 579");
+        check(typed != null && typed.length == 3 && typed[0][2] == 380 && typed[1][2] == 579 && typed[2][2] == 632 && typed[1][0] == 151.73, "rows typed with ; are read and sorted by offset");
+        double[][] pasted = p25monitor.SystemsPage.parseObt("Custom Band Plan\nBase\tSpacing\tOffset\n141.01500\t15.0\t380\n151.73000\t15.0\t579\n154.32000\t15.0\t632");
+        check(pasted != null && pasted.length == 3 && pasted[2][0] == 154.32 && pasted[2][1] == 15.0, "Unitrunker's table pasted as it is (header words skipped)");
+        check(p25monitor.SystemsPage.parseObt("141.015, 15, 380, 151.73") == null && p25monitor.SystemsPage.parseObt("141.015, 15, 380; 151.73, 15, 380") == null
+                && p25monitor.SystemsPage.parseObt("141.015, 15, 380.5") == null && p25monitor.SystemsPage.parseObt("") == null,
+                "incomplete rows, the same offset twice, a fractional offset and empty text are refused");
+        s.obtBaseMHz = typed[0][0]; s.obtSpacingKHz = typed[0][1]; s.obtOffset = (int) typed[0][2];
+        s.obtMore = new java.util.ArrayList<>(java.util.List.of(typed[1], typed[2]));
+        s.save(dir);
+        RadioSystem three = RadioSystem.load(dir);
+        check(three.obtMore.size() == 2 && three.type2BandPlan().rowCount() == 3 && three.type2BandPlan().frequency(600) == 152_045_000L && three.type2BandPlan().frequency(640) == 154_440_000L,
+                "all three rows survive save and load: " + three.type2BandPlan());
+        check(three.obtText().equals("141.0150, 15.0, 380; 151.7300, 15.0, 579; 154.3200, 15.0, 632") && p25monitor.SystemsPage.parseObt(three.obtText()).length == 3, "shown on the Systems page as rows with ;: " + three.obtText());
+        s.obtMore = new java.util.ArrayList<>();
+        s.save(dir);
+        check(p25monitor.SystemsPage.needsObtPlan("auto", java.util.List.of(152.045)) && p25monitor.SystemsPage.needsObtPlan("auto", java.util.List.of(453.1))
+                && !p25monitor.SystemsPage.needsObtPlan("auto", java.util.List.of(851.0125)) && !p25monitor.SystemsPage.needsObtPlan("auto", java.util.List.of(935.5))
+                && !p25monitor.SystemsPage.needsObtPlan("obt", java.util.List.of(152.045)) && !p25monitor.SystemsPage.needsObtPlan("800reband", java.util.List.of(152.045)),
+                "Auto with a VHF/UHF control channel asks for the band plan; 800/900 MHz and a chosen plan don't");
+        check(RadioSystem.load(dir).obtMore.isEmpty() && RadioSystem.load(dir).type2BandPlan().rowCount() == 1, "back to one row: the extra rows are gone");
+
         // RadioReference
         check(RrImport.family("Motorola Type II SmartZone", "") == RrImport.Family.TYPE2 && RrImport.family("Motorola Type II Smartnet", "") == RrImport.Family.TYPE2
                 && RrImport.family("Motorola Type IIi Hybrid", "") == RrImport.Family.TYPE2 && RrImport.family("Project 25 Phase I", "") == RrImport.Family.P25,

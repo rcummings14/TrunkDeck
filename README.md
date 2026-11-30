@@ -43,7 +43,8 @@ If TrunkDeck is useful to you, you can support it here: [https://paypal.me/Trunk
   it uses the talkgroup's last known mode. Encrypted, emergency and patch flags and the talking radio's ID are shown.
   * **Band plan** setting: *Auto* covers 800 MHz (rebanded, standard and splinter, checked against the channel number the
     site announces) and 900 MHz. VHF / UHF systems need their base frequency, spacing and offset typed in
-    (for example `136.0000, 12.5, 380`).
+    (for example `136.0000, 12.5, 380`), with several rows separated by `;` when the system has more than one
+    (Unitrunker's *custom band plan*).
   * Tested only against simulated signals, since there was no Type II system nearby to try it on. If you have one,
     please report how it works on [GitHub Issues](https://github.com/rcummings14/TrunkDeck/issues).
   * Protocol facts came from gr-smartnet and trunk-recorder; no code was copied (see [NOTICE.txt](NOTICE.txt)).
