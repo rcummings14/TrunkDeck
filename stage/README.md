@@ -524,7 +524,11 @@ emergency and patch flags and the talking radio's ID are shown.
   the control channel, and checks which 800 MHz variant (rebanded, standard, splinter) fits the channel number the site
   announces. Choose the variant yourself if Auto gets it wrong.
 * **VHF / UHF (custom):** these systems use their own band plan. Copy the **base MHz, spacing kHz and offset** from the
-  system's RadioReference page, for example `136.0000, 12.5, 380`.
+  system's RadioReference page, for example `136.0000, 12.5, 380`. Many VHF / UHF systems need **several rows**
+  (Unitrunker calls it a *custom band plan*): separate them with `;`, for example
+  `141.01500, 15.0, 380; 151.73000, 15.0, 579; 154.32000, 15.0, 632`, or paste Unitrunker's table as it is. Each
+  channel uses the row with the highest offset at or below it. **Auto does not work for VHF / UHF:** TrunkDeck asks for
+  the band plan when you save, because without it no grants or talkgroups can be shown.
 * **Untested:** no Type II system was in reach while this was written. It was tested only against simulated signals
   built from the published descriptions. A short I/Q recording of a Type II control channel (made with any SDR program;
   TrunkDeck can test-decode it with *Engine → Test with an I/Q recording*) sent with an issue helps a lot.

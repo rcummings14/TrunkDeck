@@ -150,5 +150,30 @@ public final class Type2Tests {
         o.osw(new Type2Frame.Osw(5005, false, 12));
         o.osw(new Type2Frame.Osw(0x00A0, true, 390));
         check(ev.size() == 1 && ev.get(0).equals("160/0/5005/186/136125000/null/false"), "VHF/UHF grant: transmit channel word, then receive channel + talkgroup: " + ev);
+
+        // ---- VHF/UHF band plan with several rows (a user's Unitrunker custom band plan, SmartZone sysid 8230)
+        Type2BandPlan lisa = new Type2BandPlan(Type2BandPlan.Kind.OBT, new long[][]{
+                {632, 154_320_000L, 15_000L}, {380, 141_015_000L, 15_000L}, {579, 151_730_000L, 15_000L}});   // any order
+        check(lisa.rowCount() == 3 && lisa.offset == 380 && lisa.baseHz == 141_015_000L, "rows sorted by offset; the first row is the lowest offset");
+        check(lisa.frequency(380) == 141_015_000L && lisa.frequency(578) == 143_985_000L, "row 1: channels 380-578 = 141.015 MHz + 15 kHz steps");
+        check(lisa.frequency(579) == 151_730_000L && lisa.frequency(600) == 152_045_000L && lisa.frequency(631) == 152_510_000L, "row 2: channels 579-631 = 151.730 MHz +");
+        check(lisa.frequency(632) == 154_320_000L && lisa.frequency(700) == 155_340_000L, "row 3: channels 632 and up = 154.320 MHz +");
+        check(lisa.frequency(379) == 0 && lisa.isTransmit(0) && lisa.isTransmit(379) && !lisa.isTransmit(380) && lisa.frequency(0x2F8) == 0,
+                "below the lowest offset: radio transmit channels; 0x2F8 (idle) is not a channel");
+        check(lisa.toString().contains("offset 380") && lisa.toString().contains("offset 579") && lisa.toString().contains("offset 632"), "all rows shown in the log: " + lisa);
+        Type2Site ls = new Type2Site(lisa, 152_045_000L, l);
+        ev.clear();
+        ls.osw(new Type2Frame.Osw(5005, false, 12));
+        ls.osw(new Type2Frame.Osw(0x00A0, true, 600));
+        ls.osw(new Type2Frame.Osw(5006, false, 13));
+        ls.osw(new Type2Frame.Osw(0x00B0, true, 640));
+        check(ev.size() == 2 && ev.get(0).equals("160/0/5005/258/152045000/null/false") && ev.get(1).equals("176/0/5006/280/154440000/null/false"),
+                "grants on the second and third rows get their talkgroup and the right frequency: " + ev);
+        Type2Site noPlan = new Type2Site(Type2BandPlan.of(Type2BandPlan.Kind.AUTO), 152_045_000L, l);
+        ev.clear();
+        noPlan.osw(new Type2Frame.Osw(5005, false, 12));
+        noPlan.osw(new Type2Frame.Osw(0x00A0, true, 600));
+        check(ev.isEmpty() && noPlan.plan().kind == Type2BandPlan.Kind.OBT && noPlan.plan().rowCount() == 0 && noPlan.plan().toString().contains("no band plan"),
+                "a VHF system left on Auto has no band plan: no grants (why no talkgroups showed), and the log says so: " + noPlan.plan());
     }
 }
