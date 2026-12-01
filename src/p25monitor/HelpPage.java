@@ -157,14 +157,14 @@ public class HelpPage extends JPanel {
                 "One dongle decodes the control channel. Every voice call inside its window (about 2 MHz around its centre) is decoded too, all at the same time. " +
                 "A second dongle covers voice channels outside that window: it moves only when it has no call in progress. Set PPM and gain per dongle on the <b>Engine</b> page.<br>" +
                 "<h3 style='color:#00E5FF'>1b. SDRplay, HackRF One, LimeSDR or Ettus USRP <span style='color:#FFB300'>(untested)</span></h3>" +
-                "New in 1.7.0 and <b>not tested with real hardware yet</b> - if something doesn't work, please report it on GitHub Issues (" + p25monitor.sdr.SoapyDriver.ISSUES_URL + ") with Copy diagnostics. " +
+                "New in 1.7.0; Windows SDRplay has been verified with an RSP1B, while the other models and drivers remain untested - if something doesn't work, please report it on GitHub Issues (" + p25monitor.sdr.SoapyDriver.ISSUES_URL + ") with Copy diagnostics. " +
                 "These receivers work through <b>SoapySDR</b>, which you install yourself (TrunkDeck does not include it; the SDRplay API may not be passed on by anyone but SDRplay). " +
                 "They show up on the <b>Engine</b> page under <i>SDRplay / HackRF / LimeSDR / USRP</i>, wideband like the Airspy (default 10 MS/s, SDRplay 5 MS/s) with a safe default gain. " +
-                "<b>Windows:</b> install <b>PothosSDR</b> (downloads.myriadrf.org/builds/PothosSDR, PothosSDR-2021.07.25-vc16-x64.exe) - it contains SoapySDR and the HackRF, LimeSDR, USRP and SDRplay drivers. " +
-                "SDRplay: also install the <b>SDRplay API</b> from sdrplay.com (Downloads \u2192 API). HackRF: WinUSB driver with Zadig. USRP: run <i>uhd_images_downloader</i> from PothosSDR's bin folder once. " +
+                "<b>Windows:</b> install <b>PothosSDR</b> (downloads.myriadrf.org/builds/PothosSDR, PothosSDR-2021.07.25-vc16-x64.exe) for SoapySDR. TrunkDeck includes an updated SDRplay module and loads it before any older PothosSDR copy. " +
+                "SDRplay: also install the <b>SDRplay API 3.15 or later</b> from sdrplay.com (Downloads \u2192 API). The API is not included. HackRF: WinUSB driver with Zadig. USRP: run <i>uhd_images_downloader</i> from PothosSDR's bin folder once. " +
                 "<b>Fedora:</b> <i>sudo dnf install SoapySDR</i>; USRP: <i>sudo dnf install soapy-uhd uhd</i> then <i>sudo uhd_images_downloader</i>; HackRF / LimeSDR modules are not packaged in Fedora - use radioconda (TrunkDeck finds it in your home folder) or build SoapyHackRF / LimeSuite from source. " +
                 "<b>Debian/Ubuntu:</b> <i>sudo apt install libsoapysdr0.8 soapysdr-module-hackrf soapysdr-module-lms7 soapysdr-module-uhd uhd-host</i>. " +
-                "<b>SDRplay on Linux:</b> install the SDRplay API (sdrplay.com), then build the SoapySDRPlay3 module once (git clone https://github.com/pothosware/SoapySDRPlay3, then cmake .. &amp;&amp; make &amp;&amp; sudo make install in a build folder). " +
+                "<b>SDRplay on Linux:</b> install the SDRplay API 3.15 or later (sdrplay.com), then build the SoapySDRPlay3 module once (git clone https://github.com/pothosware/SoapySDRPlay3, then cmake .. &amp;&amp; make &amp;&amp; sudo make install in a build folder). " +
                 "Tools \u2192 <b>Detected receivers</b> says exactly what is missing.<br>" +
                 "<h3 style='color:#00E5FF'>2. Install the voice codec (one time)</h3>" +
                 "Engine page &rarr; <b>Build voice codec</b>. TrunkDeck downloads the JMBE source code and builds it on your computer (about a minute). " +

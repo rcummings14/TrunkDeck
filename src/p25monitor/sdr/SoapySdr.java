@@ -11,9 +11,10 @@ import java.util.concurrent.*;
 
 /**
  * SDRplay, HackRF, LimeSDR and Ettus USRP receivers through the SoapySDR C API (ABI 0.8), with Java's Foreign
- * Function &amp; Memory API like the RTL-SDR and Airspy paths: no compiled glue code. SoapySDR and the drivers are
- * installed by the user (PothosSDR on Windows, distribution packages or radioconda on Linux); TrunkDeck bundles none of
- * them (the SDRplay API may not be redistributed at all).
+ * Function &amp; Memory API like the RTL-SDR and Airspy paths: no compiled glue code. SoapySDR and most drivers are
+ * installed by the user (PothosSDR on Windows, distribution packages or radioconda on Linux). The Windows release
+ * includes an updated SoapySDRPlay3 module to avoid the obsolete SDRplay module in the last PothosSDR release; the
+ * SDRplay API itself may not be redistributed.
  * <p>Only the four driver modules TrunkDeck uses are loaded ({@code SoapySDR_loadModule}, which also turns off
  * SoapySDR's automatic loading of every installed module), so SoapySDR's own RTL-SDR / Airspy / network modules never
  * touch the receivers TrunkDeck drives natively, and enumeration asks only those four drivers.
@@ -97,6 +98,15 @@ public final class SoapySdr implements IqSource {
     private static final List<String> tried = new ArrayList<>();
 
     static String home() { return System.getProperty("user.home", ""); }
+
+    /** Updated SDRplay module shipped with the Windows app; load it before an older system-installed copy. */
+    static Path bundledSdrplayModule() {
+        if (!WIN) return null;
+        String appHome = System.getProperty("trunkdeck.home", "");
+        if (appHome.isBlank()) return null;
+        Path p = Paths.get(appHome, "app", "native", "windows-x64", "soapysdr", "modules0.8", "sdrPlaySupport.dll");
+        return Files.isRegularFile(p) ? p : null;
+    }
 
     /** Where SoapySDR is looked for: an override, the system library, PothosSDR / radioconda installs. */
     static List<Object> candidates() {
@@ -229,7 +239,10 @@ public final class SoapySdr implements IqSource {
             MemorySegment n = a.allocate(ValueLayout.JAVA_LONG);
             MemorySegment list = (MemorySegment) l.listModules.invoke(n);
             long count = n.get(ValueLayout.JAVA_LONG, 0);
-            List<String> paths = new ArrayList<>(strings(list, count));
+            List<String> paths = new ArrayList<>();
+            Path bundledSdrplay = bundledSdrplayModule();
+            if (bundledSdrplay != null) paths.add(bundledSdrplay.toString());
+            paths.addAll(strings(list, count));
             l.stringsClear.invoke(a.allocateFrom(ValueLayout.ADDRESS, list), count);
             // modules next to a SoapySDR that was found by its path (radioconda / PothosSDR), even if its built-in root is wrong
             if (l.dir != null) for (Path md : new Path[]{l.dir.resolve("SoapySDR/modules0.8"), l.dir.resolveSibling("lib").resolve("SoapySDR").resolve("modules0.8")}) {

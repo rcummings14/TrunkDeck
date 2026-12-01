@@ -1,8 +1,14 @@
-TrunkDeck 1.6.0 - third-party components
+TrunkDeck 1.7.5 - third-party components
 =========================================
 
 Bundled in this zip
 -------------------
+SoapySDRPlay3 0.5.2 - MIT - https://github.com/pothosware/SoapySDRPlay3
+  app/native/windows-x64/soapysdr/modules0.8/sdrPlaySupport.dll (Windows x64), built from upstream commit
+  48bd8b41072534018de1d74deb3dea5874d9e0e0. It uses the separately installed SoapySDR 0.8 library and SDRplay API
+  3.15 or later. The SDRplay API is proprietary and is not included. Complete source: source/third-party/SoapySDRPlay3-48bd8b4.tar.gz.
+  Licence: SoapySDRPlay3-MIT.txt.
+
 FlatLaf 3.5.4 - Apache License 2.0 - https://github.com/JFormDesigner/FlatLaf
   app/flatlaf-3.5.4.jar (look and feel of the window). Licence: FlatLaf-LICENSE.txt
 librtlsdr (RTL-SDR Blog rtl-sdr v1.3.6) - GNU GPL v2 or later - https://github.com/rtlsdrblog/rtl-sdr-blog
@@ -60,11 +66,12 @@ Not included - used at run time only if you install them yourself (1.7.0)
 -------------------------------------------------------------------------
 SoapySDR - Boost Software License 1.0 - https://github.com/pothosware/SoapySDR
   TrunkDeck calls the installed SoapySDR library (C API, ABI 0.8) to use SDRplay, HackRF, LimeSDR and USRP receivers.
-  No SoapySDR code or binary is included. Its driver modules keep their own licences: SoapySDRPlay3 (MIT),
-  SoapyHackRF (MIT), LimeSuite (Apache 2.0), SoapyUHD (GPL-3.0) with UHD (GPL-3.0).
+  No SoapySDR code or binary is included. Other driver modules keep their own licences: SoapyHackRF (MIT),
+  LimeSuite (Apache 2.0), SoapyUHD (GPL-3.0) with UHD (GPL-3.0). Windows includes the SoapySDRPlay3 module listed
+  above; Linux users install or build that module themselves.
 SDRplay API - proprietary (SDRplay Ltd) - https://www.sdrplay.com
   Its licence does not allow redistribution: it is never included and must be downloaded from sdrplay.com.
-  TrunkDeck only checks whether it is installed, to explain what is missing.
+  The Windows SoapySDRPlay3 module calls the installed API; Linux users install the module separately.
 mock_soapy.cpp / broken_module.c (source/test/mocksoapy) are TrunkDeck's own test code (GPL-3.0-or-later).
 
 Reference only (no code or binary included)

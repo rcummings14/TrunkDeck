@@ -178,7 +178,7 @@ Uninstall: `~/.local/share/trunkdeck/uninstall.sh`.
 |---|---|---|
 | **RTL-SDR** (RTL2832U) | Tested | Windows: WinUSB driver via Zadig. Linux: the installer's USB setup. (librtlsdr is bundled.) |
 | **Airspy R2** | Tested | Windows: WinUSB driver via Zadig. Linux: USB setup + `libusb1`. (TrunkDeck's own driver.) |
-| **SDRplay** RSP1A / RSP1B / RSP2 / RSPdx / RSPduo | **UNTESTED** (1.7.0) | The **SDRplay API 3.x** from [sdrplay.com](https://www.sdrplay.com) (its licence doesn't allow bundling) + SoapySDR with the SDRplay module |
+| **SDRplay** RSP1A / RSP1B / RSP2 / RSPdx / RSPduo | **RSP1B tested** | The **SDRplay API 3.15+** from [sdrplay.com](https://www.sdrplay.com) (not redistributable) + SoapySDR; the Windows release includes the updated SDRplay module |
 | **HackRF One** | **UNTESTED** (1.7.0) | SoapySDR + HackRF module (Windows: also WinUSB via Zadig) |
 | **LimeSDR** (USB / Mini) | **UNTESTED** (1.7.0) | SoapySDR + LimeSuite module |
 | **Ettus USRP** (B2xx, N2xx, X3xx...) | **UNTESTED** (1.7.0) | SoapySDR + UHD module, then `uhd_images_downloader` once |
@@ -190,10 +190,10 @@ your OS and driver versions.
 
 SoapySDR in short (details: *Supported receivers* in [stage/README.md](stage/README.md)) - none of it is bundled:
 * **Windows:** [PothosSDR](https://downloads.myriadrf.org/builds/PothosSDR/) (`PothosSDR-2021.07.25-vc16-x64.exe`)
-  contains SoapySDR and the HackRF, LimeSDR, USRP and SDRplay modules; SDRplay also needs the SDRplay API.
+  supplies SoapySDR and the HackRF, LimeSDR and USRP modules. TrunkDeck ships an updated SoapySDRPlay3 module and loads it ahead of PothosSDR's older copy. SDRplay also needs API 3.15+ from SDRplay.
 * **Debian/Ubuntu:** `sudo apt install libsoapysdr0.8 soapysdr-module-hackrf soapysdr-module-lms7 soapysdr-module-uhd`
 * **Fedora:** `sudo dnf install SoapySDR soapy-uhd uhd` (HackRF / LimeSDR modules: radioconda or build from source).
-* **SDRplay on Linux:** SDRplay API, then build [SoapySDRPlay3](https://github.com/pothosware/SoapySDRPlay3).
+* **SDRplay on Linux:** SDRplay API 3.15+, then build [SoapySDRPlay3](https://github.com/pothosware/SoapySDRPlay3). Windows includes the updated module.
 
 ### First start
 
@@ -276,5 +276,5 @@ Built by Ray Cummings.
 
 Copyright (C) 2026 Ray Cummings. TrunkDeck is free software licensed under the GNU General Public License v3.0 or later. See [LICENSE](LICENSE). Versions 1.7.4.1 and earlier were released under the MIT License.
 Bundled third-party components keep their own licences (FlatLaf, librtlsdr, libusb, java-lame, JTransforms, ...);
-SoapySDR, its modules and the SDRplay API are not bundled (you install them yourself):
+SoapySDR, most SoapySDR modules and the SDRplay API are not bundled (you install them yourself). The Windows release includes the MIT-licensed SDRplay module; the proprietary SDRplay API still comes from SDRplay:
 see [NOTICE.txt](NOTICE.txt) and [stage/licenses/THIRD-PARTY.txt](stage/licenses/THIRD-PARTY.txt).
