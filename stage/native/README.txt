@@ -8,3 +8,7 @@ and https://github.com/rtlsdrblog/rtl-sdr-blog
   windows-x64/libusb-1.0.dll - libusb 1.0.27, official release (MinGW64 build), used by TrunkDeck's own Airspy R2 driver.
   On Linux the system libusb-1.0 is used (Fedora: sudo dnf install libusb1).
   License: GNU LGPL v2.1 or later (../licenses/libusb-LGPL-2.1.txt). Source: ../../source/third-party/libusb-1.0.27.tar.bz2
+
+  windows-x64/soapysdr/modules0.8/sdrPlaySupport.dll - SoapySDRPlay3 0.5.2, built from upstream commit 48bd8b41072534018de1d74deb3dea5874d9e0e0.
+  It uses the separately installed SoapySDR 0.8 library and SDRplay API 3.15 or later. The SDRplay API is not included.
+  License: MIT (../licenses/SoapySDRPlay3-MIT.txt). Source: ../../source/third-party/SoapySDRPlay3-48bd8b4.tar.gz

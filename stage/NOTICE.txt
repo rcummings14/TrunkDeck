@@ -69,6 +69,8 @@ The full list, with licence texts, is in licenses/THIRD-PARTY.txt. In short:
     you may replace with your own build. On Linux the system libusb is used. Source in source/third-party.
   - java-lame (LGPL-3.0): source in source/third-party.
   - JTransforms and JLargeArrays (BSD-2-Clause), Apache Commons Math (Apache-2.0), SLF4J API (MIT).
+* Bundled for Windows: the MIT-licensed SoapySDRPlay3 module. It uses your installed SoapySDR 0.8 library and SDRplay
+  API 3.15+; neither of those is included. The module source and licence are in source/third-party and licenses.
 * Not included; built on your computer only if you ask for voice:
   - JMBE (GPL-3.0, https://github.com/DSheirer/jmbe). TrunkDeck downloads its source code and compiles it on your
     computer, or uses a JMBE jar you choose. The IMBE and AMBE+2 vocoders it implements are subject to patents held by

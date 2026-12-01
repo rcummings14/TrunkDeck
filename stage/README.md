@@ -2,7 +2,7 @@
 
 TrunkDeck is a scanner-style dashboard for **P25 trunked radio systems** (Phase 1 or Phase 2 TDMA control channel; Phase 1 and Phase 2 voice).
 New in 1.7.5: EDACS, Yaesu System Fusion DN voice and analog FM (tested on real systems), and, **untested**: DMR, NXDN, Motorola Type II (SmartNet / SmartZone), ProVoice and Fusion VW voice (see below). Type in a control channel, load your
-talkgroups from a CSV file, plug in an Airspy R2, an Airspy Mini or one or two RTL-SDR dongles (or, new and untested, an SDRplay, HackRF One, LimeSDR or Ettus USRP), press **START MONITORING**, and watch (and hear) the system
+talkgroups from a CSV file, plug in an Airspy R2, an Airspy Mini or one or two RTL-SDR dongles (or an SDRplay RSP1B, verified on Windows; other SDRplay models and HackRF One, LimeSDR or Ettus USRP remain untested), press **START MONITORING**, and watch (and hear) the system
 live: talkgroup, name, frequency, radio ID, call timer, encryption and emergency flags, a control-channel decode meter, an
 activity graph, and a table of **every call that is on the air right now**.
 
@@ -63,15 +63,17 @@ receivers (1.7.0, **untested**) need the free SoapySDR drivers installed - see *
   message says how many channels were added. Paste several tables to build one system, check the list, then **Save**.
   Nothing is downloaded: TrunkDeck reads only what you copied. A single typed line pastes as before.
 
-**New in 1.7.0 – SDRplay, HackRF One, LimeSDR and Ettus USRP (UNTESTED)**
-* **UNTESTED:** support for these four receivers is new and **has not been tested with real hardware** (none was available on
-  the build PC). It was tested with simulated receivers only (`SoapyTests`: the real SoapySDR library with simulated
-  driver modules, P25 voice decoded bit-exactly through each). If something doesn't work, please
+**New in 1.7.0 – SDRplay, HackRF One, LimeSDR and Ettus USRP (mostly UNTESTED)**
+* A Windows SDRplay RSP1B has been verified with API 3.15 and the module shipped in this release. Other SDRplay models,
+  Linux SDRplay and HackRF / LimeSDR / USRP are **untested with real hardware** (none was available on the build PC). The
+  code was also tested with simulated receivers (`SoapyTests`: the real SoapySDR library with simulated driver modules,
+  P25 voice decoded bit-exactly through each). If something doesn't work, please
   report it on **GitHub Issues** (<https://github.com/rcummings14/TrunkDeck/issues>) and attach *Copy diagnostics* from the
   Engine page. Airspy R2 and RTL-SDR support is unchanged and remains the tested path.
 * TrunkDeck reaches them through **SoapySDR** (the standard open-source driver layer), which you install yourself - see
-  *Supported receivers* for exactly what to install on Windows, Fedora and Debian/Ubuntu. Nothing new is bundled: the
-  installers are unchanged, and the SDRplay API (whose licence does not allow passing it on) always comes from sdrplay.com.
+  *Supported receivers* for exactly what to install on Windows, Fedora and Debian/Ubuntu. The Windows release includes an
+  updated SDRplay module so it works with current SDRplay APIs even when PothosSDR has an older module. The SDRplay API
+  (whose licence does not allow passing it on) always comes from sdrplay.com.
 * **Found automatically** at START and listed on the **Engine** page under *SDRplay / HackRF / LimeSDR / USRP*, each marked
   **(untested)**; choosing a role shows a short note with the GitHub Issues link. Per receiver: **role** (auto / control /
   voice / off), **sample rate**, **gain**, **bias-T** (SDRplay only), optional fixed **centre MHz** and **PPM**.
@@ -177,23 +179,25 @@ USRP:** new in 1.7.0 and untested - see *Supported receivers*.
 | **RTL-SDR** (RTL2832U dongles) | **Tested** | TrunkDeck + librtlsdr | Yes (`app/native`) | Windows: WinUSB via Zadig. Linux: the installer's USB setup |
 | **Airspy R2** | **Tested** | TrunkDeck's own driver | Yes (libusb on Windows) | Windows: WinUSB via Zadig. Linux: USB setup + `libusb1`. Rates: 10 and 2.5 MS/s |
 | **Airspy Mini** | **Tested** | TrunkDeck's own driver (same USB ID as the R2) | Yes (libusb on Windows) | Windows: WinUSB via Zadig. Linux: USB setup + `libusb1`. Rates: 10, 6 and 3 MS/s |
-| **SDRplay** RSP1A / RSP2 / RSPdx / RSPduo / RSP1B | **UNTESTED** (1.7.0) | SoapySDR + SoapySDRPlay3 + SDRplay API 3.x | **No** (SDRplay's licence forbids it) | SDRplay API **and** SoapySDR + SDRplay module (below) |
+| **SDRplay** RSP1A / RSP2 / RSPdx / RSPduo / RSP1B | **Tested on RSP1B** | SoapySDR + SoapySDRPlay3 + SDRplay API 3.15+ | API: **No** (SDRplay's licence forbids it); Windows module: yes | Windows: SDRplay API 3.15+ and SoapySDR (PothosSDR); module included. Linux: install API, SoapySDR and SoapySDRPlay3 |
 | **HackRF One** | **UNTESTED** (1.7.0) | SoapySDR + SoapyHackRF | No | SoapySDR + HackRF module; Windows: WinUSB via Zadig |
 | **LimeSDR** (USB, Mini) | **UNTESTED** (1.7.0) | SoapySDR + LimeSuite (lms7) | No | SoapySDR + LimeSuite module |
 | **Ettus USRP** (B200/B210/B200mini, N2xx, X3xx...) | **UNTESTED** (1.7.0) | SoapySDR + SoapyUHD + UHD | No | SoapySDR + UHD module + UHD FPGA images |
 
-**UNTESTED** means the code was tested only against simulated receivers (the `SoapyTests` suite), never a real one. It may
-well work, but if it doesn't, please open an issue at <https://github.com/rcummings14/TrunkDeck/issues> with *Copy diagnostics*
-from the Engine page and which receiver, driver versions and operating system you have.
+Receivers marked **UNTESTED** have only been tried with simulated devices. The Windows SDRplay path was verified with a
+real RSP1B and API 3.15. Other SDRplay models and the Linux SDRplay path remain untested. If a receiver doesn't work,
+please open an issue at <https://github.com/rcummings14/TrunkDeck/issues> with *Copy diagnostics* from the Engine page and
+which receiver, driver versions and operating system you have.
 
 **Installing the drivers for SDRplay / HackRF / LimeSDR / USRP** (TrunkDeck finds them by itself; restart TrunkDeck afterwards):
 
 * **Windows 10/11:**
   1. Install **PothosSDR** (free; <https://downloads.myriadrf.org/builds/PothosSDR/>, file
-     `PothosSDR-2021.07.25-vc16-x64.exe`; let it add itself to the PATH). It contains SoapySDR and the HackRF, LimeSDR, USRP
-     and SDRplay modules. (radioconda also works for HackRF / LimeSDR / USRP, but has no SDRplay module on Windows.)
-  2. **SDRplay:** also install the **SDRplay API** (3.x) from <https://www.sdrplay.com> → Downloads → API. TrunkDeck says
-     *"SDRplay API not installed"* until you do. Close SDRuno/SDR# before starting TrunkDeck.
+     `PothosSDR-2021.07.25-vc16-x64.exe`; let it add itself to the PATH). It supplies SoapySDR and the HackRF, LimeSDR
+     and USRP modules. TrunkDeck includes its own updated SDRplay module and loads it before any older PothosSDR copy.
+     (radioconda also works for HackRF / LimeSDR / USRP, but has no SDRplay module on Windows.)
+  2. **SDRplay:** install the **SDRplay API 3.15 or later** from <https://www.sdrplay.com> → Downloads → API. The API is
+     not included. TrunkDeck says *"SDRplay API not installed"* until you do. Close SDRconnect / SDRuno before starting TrunkDeck.
   3. **HackRF:** in Zadig pick *HackRF One* and install **WinUSB**. **LimeSDR:** PothosSDR's driver folder has the USB driver.
   4. **USRP:** run `uhd_images_downloader` once (in `C:\Program Files\PothosSDR\bin`) so UHD has the FPGA images.
 * **Fedora:** `sudo dnf install SoapySDR`; USRP: `sudo dnf install soapy-uhd uhd` then `sudo uhd_images_downloader`.
@@ -202,7 +206,7 @@ from the Engine page and which receiver, driver versions and operating system yo
 * **Debian / Ubuntu / Mint / Raspberry Pi OS:**
   `sudo apt install libsoapysdr0.8 soapysdr-tools soapysdr-module-hackrf soapysdr-module-lms7 soapysdr-module-uhd uhd-host`
   (pick the modules you need), and for a USRP `sudo uhd_images_downloader`.
-* **SDRplay on Linux (any distribution):** install the SDRplay API from sdrplay.com (it installs a service), then build the
+* **SDRplay on Linux (any distribution):** install the SDRplay API 3.15 or later from sdrplay.com (it installs a service), then build the
   SoapySDR module once:
   `git clone https://github.com/pothosware/SoapySDRPlay3 && cd SoapySDRPlay3 && mkdir build && cd build && cmake .. && make && sudo make install && sudo ldconfig`
   (Fedora needs `SoapySDR-devel cmake gcc-c++`; Debian `libsoapysdr-dev cmake g++`). If the receiver stops being found,
@@ -761,8 +765,8 @@ own CSV (see *Talkgroup CSV files*).
   there is no Phase 1 control data for 6 seconds; pick *Phase 2 TDMA control channel* to start with it. Checked on a
   recording of a Harris site; grants on it have not been seen on a live system yet.
 * Phase 2 audio needs JMBE 2.x (it contains the AMBE+2 codec). With an old JMBE 1.x jar Phase 2 calls are followed but silent.
-* **SDRplay, HackRF One, LimeSDR and Ettus USRP support (1.7.0) is UNTESTED with real hardware** - only with simulated receivers.
-  It needs SoapySDR and the receiver's driver installed (see *Supported receivers*). Please report problems on GitHub Issues
+* **HackRF One, LimeSDR and Ettus USRP support (1.7.0) is UNTESTED with real hardware** - only with simulated receivers.
+  SDRplay is verified on Windows with an RSP1B and API 3.15; other RSP models and Linux remain untested. It needs SoapySDR and the receiver's driver installed (see *Supported receivers*). Please report problems on GitHub Issues
   (<https://github.com/rcummings14/TrunkDeck/issues>) with *Copy diagnostics* from the Engine page.
 * **Two RTL-SDRs (without an Airspy) cover about 2 MHz each.** Calls outside both windows while the roaming dongle is busy are missed (and logged with
   their frequency). See *How two dongles cover a site*.
@@ -840,7 +844,7 @@ Your systems, talkgroups, radio names, streams, recordings and voice codec are k
 * **JMBE** voice codec (GPLv3, <https://github.com/DSheirer/jmbe>): only built on your machine on request (see *Voice audio*). It's never included in this zip.
   The IMBE and AMBE+2 vocoders it implements are subject to patents held by Digital Voice Systems, Inc.
 * **Eclipse Temurin JDK 25** (GPLv2 with the Classpath Exception, <https://adoptium.net>): downloaded by the installer, not in this zip. Licence files: `runtime/legal`.
-* **SoapySDR** and its SDRplay / HackRF / LimeSDR / USRP modules (Boost Software License / MIT / Apache 2.0 / GPL) and the **SDRplay API** (proprietary): **not included**; you install them yourself if you use those receivers (1.7.0). TrunkDeck only calls them.
+* **SoapySDR** (Boost Software License) and the **SDRplay API** (proprietary) are not included. The Windows release does include the MIT-licensed SoapySDRPlay3 module, which calls the installed SoapySDR 0.8 library and SDRplay API 3.15 or later. Other driver modules, and the Linux SDRplay module, are installed separately. Source and licence for the bundled module are in `source/third-party/SoapySDRPlay3-48bd8b4.tar.gz` and `licenses/SoapySDRPlay3-MIT.txt`.
 * **librtlsdr** (bundled in `app/native/`, RTL-SDR Blog rtl-sdr v1.3.6): GNU GPL v2 or later; **libusb**: LGPL 2.1. Sources in `source/third-party/`.
 * **java-lame** (MP3 encoder, `app/lib`): LGPL v3, unmodified separate jar; source in `source/third-party/`.
 * **JTransforms**, **JLargeArrays** (BSD 2-Clause), **Apache Commons Math** (Apache 2.0), **SLF4J API** (MIT): libraries the JMBE codec needs, in `app/lib`.
