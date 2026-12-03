@@ -36,6 +36,7 @@ import io.github.dsheirer.module.decode.dmr.message.data.csbk.standard.grant.Tal
 import io.github.dsheirer.module.decode.dmr.message.data.header.PiHeader;
 import io.github.dsheirer.module.decode.dmr.message.data.header.VoiceHeader;
 import io.github.dsheirer.module.decode.dmr.message.data.lc.LCMessage;
+import io.github.dsheirer.module.decode.dmr.message.data.lc.full.EncryptionParameters;
 import io.github.dsheirer.module.decode.dmr.message.data.lc.full.TalkerAliasComplete;
 import io.github.dsheirer.module.decode.dmr.message.data.lc.full.motorola.CapacityPlusWideAreaVoiceChannelUser;
 import io.github.dsheirer.module.decode.dmr.message.data.lc.full.hytera.HyteraXptChannelGrant;
@@ -231,7 +232,15 @@ public final class DmrDecoder {
         valid++;
         if (colourChecked) lastValidAt = samples;
         if (m instanceof VoiceMessage voice) { onVoice(voice, slot, cc); return; }
-        if (m instanceof PiHeader) { encrypted(slot, cc); return; }
+        if (m instanceof PiHeader pi) {
+            // A PI header carries encryption parameters, but its presence alone does not prove the voice is encrypted.
+            // Check the decoded encryption flag before suppressing the call.
+            if (pi.getLCMessage() instanceof EncryptionParameters parameters &&
+                parameters.isValid() && parameters.isEncrypted()) {
+                encrypted(slot, cc);
+            }
+            return;
+        }
         if (m instanceof VoiceHeader header) { onLc(header.getLCMessage(), slot, cc, true); return; }
         if (m instanceof Terminator t) {
             // A repeater repeats the terminator through its hang time (about 50 over 3 s). Only the first one ends the
