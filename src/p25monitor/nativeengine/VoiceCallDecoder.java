@@ -473,7 +473,9 @@ final class VoiceCallDecoder {
                 c = new ActiveCall();
                 c.conventional = true; c.phase2 = true; c.freq = f; c.slot = slot - 1;
                 c.start = System.currentTimeMillis(); c.lastSeen = c.start; c.followStart = c.start; c.lastVoice = c.start;
-                c.tg = tg; c.src = src; c.t = e.tg(tg); c.followed = true; c.eligible = true; c.tuner = e.tunerFor(f);
+                // DMR's decoder only emits a call after it has decoded the talkgroup from valid link control. Unlike
+                // conventional P25, there is no later voice-channel LC confirmation to wait for in onVoice().
+                c.tg = tg; c.lastLcTg = tg; c.src = src; c.t = e.tg(tg); c.followed = true; c.eligible = true; c.tuner = e.tunerFor(f);
                 c.imbe = EngineLibs.newAmbe();
                 if (c.imbe == null && e.ambeMissingLogged.compareAndSet(false, true))
                     e.log("DMR call TG " + tg + ": the AMBE+2 voice codec is not available (it needs JMBE 2.x) - the call is followed but silent. DMR is untested.");
