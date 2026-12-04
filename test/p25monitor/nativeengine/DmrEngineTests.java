@@ -3,6 +3,7 @@ package p25monitor.nativeengine;
 import p25monitor.App;
 import p25monitor.CallEvent;
 import p25monitor.RadioSystem;
+import p25monitor.dmr.DmrAmbe;
 import p25monitor.dmr.DmrTrunk;
 import java.nio.file.Files;
 import java.util.*;
@@ -37,6 +38,7 @@ public final class DmrEngineTests {
         v.onDmr(f, 2, 1, 200, 22, true, new byte[0][]);
         ActiveCall c1 = ne.callMap.get("D" + f + "/1"), c2 = ne.callMap.get("D" + f + "/2");
         check(c1 != null && c2 != null, "a call on each slot");
+        check(c1 != null && c1.lastLcTg == 100, "a known DMR talkgroup counts as confirmed");
         c2.lastVoice = System.currentTimeMillis();
         v.onDmrEnd(f, 1);
         check(c1.ended && !c2.ended && ne.callMap.containsKey("D" + f + "/2"), "end on slot 1 leaves the slot 2 call (it still has voice)");
@@ -56,5 +58,41 @@ public final class DmrEngineTests {
         v.onDmrGrant(new DmrTrunk.Grant(5005, 44, 2, 2, f, false, true));
         ActiveCall p = ne.callMap.get("D" + f + "/2");
         check(p != null && p.ev.event.equals("Emergency Private Call") && p.tg == 5005 && p.src == 44, "private emergency grant: " + (p == null ? "none" : p.ev.event));
+
+        ne.conventional = true;
+        String previous = ne.app.settings.getProperty("listenMode");
+        ne.app.settings.setProperty("listenMode", "LISTED");
+        try {
+            long u = 452_000_000L;
+            byte[][] silence = new byte[][] { DmrAmbe.SILENCE };
+            v.onDmr(u, 1, 5, 0, -1, true, silence);
+            ActiveCall unk = ne.callMap.get("D" + u + "/1");
+            check(unk != null && unk.tg == 0 && unk.lastLcTg == -1 && unk.eligible && "".equals(unk.ev.to),
+                    "voice before link control starts with an unknown talkgroup");
+            unk.imbe = new EngineLibs.VoiceCodec() {
+                public float[] decode(byte[] frame) { return new float[160]; }
+                public int[] stats(byte[] frame) { return null; }
+            };
+            v.onDmr(u, 1, 5, 0, -1, true, silence);
+            check(unk.imbeFrames > 0, "unknown DMR voice plays when listen mode is not everything (" + unk.imbeFrames + " frames)");
+            v.onDmr(u, 1, 5, 702, 55, true, new byte[0][]);
+            check(unk.tg == 702 && unk.lastLcTg == 702 && "702".equals(unk.ev.to) && unk.ev.talkgroup == 702 && unk.ev.radioId == 55,
+                    "link control fills in the talkgroup on the same call");
+            v.onDmr(u, 1, 5, 999, 66, true, new byte[0][]);
+            check(unk.lastLcTg == 702 && unk.tg == 702, "a call that already has a talkgroup is not retargeted");
+
+            long nxdn = 453_000_000L;
+            v.onNxdnVoice(nxdn, silence);
+            ActiveCall nx = ne.callMap.get("N" + nxdn);
+            nx.imbe = new EngineLibs.VoiceCodec() {
+                public float[] decode(byte[] frame) { return new float[160]; }
+                public int[] stats(byte[] frame) { return null; }
+            };
+            for (int i = 0; i < 6; i++) v.onNxdnVoice(nxdn, silence);
+            check(nx.lastLcTg == -1 && nx.imbeFrames == 0, "NXDN without a talkgroup stays quiet when listen mode is not everything");
+        } finally {
+            if (previous == null) ne.app.settings.remove("listenMode");
+            else ne.app.settings.setProperty("listenMode", previous);
+        }
     }
 }

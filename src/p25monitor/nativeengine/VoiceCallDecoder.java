@@ -158,8 +158,9 @@ final class VoiceCallDecoder {
         if (vd != null) c.maxAbsOffset = Math.max(c.maxAbsOffset, Math.abs(vd.frequencyError()));
         if (e.conventional && c.conventional && !c.eligible) { c.unconfirmed.clear(); return; }
         if (c.encrypted || c.imbe == null) return;
-        // a saved conventional system waits until the talkgroup is known, so mute / favorites / "only my list" apply
-        if (e.conventional && c.conventional && c.lastLcTg < 0) {
+        // A saved conventional system waits until the talkgroup is known, so mute / favorites / "only my list" apply.
+        // DMR voice can be synced before any link control decodes; that audio still plays, and a later LC fills the ID in.
+        if (e.conventional && c.conventional && c.lastLcTg < 0 && (c.ev == null || !"DMR".equals(c.ev.protocol))) {
             if (c.ldus < 4) { c.unconfirmed.add(imbe); if (c.unconfirmed.size() > 2) c.unconfirmed.poll(); return; }
             if (e.app.listenMode() != p25monitor.ListenMode.ALL) return;
         }
@@ -473,21 +474,30 @@ final class VoiceCallDecoder {
                 c = new ActiveCall();
                 c.conventional = true; c.phase2 = true; c.freq = f; c.slot = slot - 1;
                 c.start = System.currentTimeMillis(); c.lastSeen = c.start; c.followStart = c.start; c.lastVoice = c.start;
-                // DMR's decoder only emits a call after it has decoded the talkgroup from valid link control. Unlike
-                // conventional P25, there is no later voice-channel LC confirmation to wait for in onVoice().
-                c.tg = tg; c.lastLcTg = tg; c.src = src; c.t = e.tg(tg); c.followed = true; c.eligible = true; c.tuner = e.tunerFor(f);
+                // A decoded talkgroup is confirmed now (#44): DMR does not send a later voice-channel LC for onVoice()
+                // to wait on. Voice that syncs before any link control still starts the call, with the talkgroup unknown
+                // until that LC arrives.
+                boolean known = tg > 0;
+                c.tg = known ? tg : 0; c.lastLcTg = known ? tg : -1; c.src = src; c.t = known ? e.tg(tg) : null;
+                c.followed = true; c.eligible = true; c.tuner = e.tunerFor(f);
                 c.imbe = EngineLibs.newAmbe();
+                String who = known ? "TG " + tg : "unknown talkgroup";
                 if (c.imbe == null && e.ambeMissingLogged.compareAndSet(false, true))
-                    e.log("DMR call TG " + tg + ": the AMBE+2 voice codec is not available (it needs JMBE 2.x) - the call is followed but silent. DMR is untested.");
+                    e.log("DMR call " + who + ": the AMBE+2 voice codec is not available (it needs JMBE 2.x) - the call is followed but silent. DMR is untested.");
                 CallEvent ev = new CallEvent();
                 ev.timestamp = e.ts.format(new Date()); ev.protocol = "DMR"; ev.event = group ? "Group Call" : "Private Call";
-                ev.to = String.valueOf(tg); ev.talkgroup = tg; ev.from = src > 0 ? String.valueOf(src) : ""; ev.radioId = src;
+                ev.to = known ? String.valueOf(tg) : ""; ev.talkgroup = c.tg; ev.from = src > 0 ? String.valueOf(src) : ""; ev.radioId = src;
                 ev.frequencyMHz = f / 1e6; ev.timeslot = "TS" + slot + (color >= 0 ? "  CC " + color : "");
                 ev.details = "DMR (untested) " + ev.timeslot;
                 c.ev = ev;
                 e.callMap.put("D" + f + "/" + slot, c);
                 e.listener.callStarted(ev);
-                e.log("DMR (untested) TG " + tg + " slot " + slot + " colour code " + color + " on " + NativeEngine.mhz(f) + " MHz");
+                e.log("DMR (untested) " + who + " slot " + slot + " colour code " + color + " on " + NativeEngine.mhz(f) + " MHz");
+            } else if (!c.ended && tg > 0 && c.lastLcTg < 0) {
+                c.tg = tg; c.lastLcTg = tg; c.src = src; c.t = e.tg(tg);
+                c.ev.to = String.valueOf(tg); c.ev.talkgroup = tg; c.ev.from = src > 0 ? String.valueOf(src) : ""; c.ev.radioId = src;
+                c.ev.event = group ? "Group Call" : "Private Call";
+                e.listener.callUpdated(c.ev);
             }
         }
         if (ambe != null && ambe.length > 0) onVoice(c, codecFrames(ambe), null, null);

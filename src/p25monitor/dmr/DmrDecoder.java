@@ -276,9 +276,15 @@ public final class DmrDecoder {
             if (!s.privacy) encrypted(slot, cc);
             return;
         }
-        if (!s.active || s.privacy || out == null) return;
+        if (s.privacy || out == null) return;
         List<byte[]> raw = voice.getAMBEFrames();
         if (raw == null || raw.isEmpty()) return;
+        // A voice-sync burst carries no EMB. Starting on it would play one burst of encrypted audio before the
+        // privacy bit arrives, so a slot with no link control starts only on a clear, valid EMB.
+        if (!s.active) {
+            if (!(voice instanceof VoiceEMBMessage emb) || emb.getEMB() == null || !emb.getEMB().isValid()) return;
+            s.start(true, 0, -1);
+        }
         byte[][] frames = new byte[raw.size()][];
         for (int k = 0; k < frames.length; k++) frames[k] = s.concealer.process(raw.get(k));
         int colour = cc >= 0 ? cc : wantColor;

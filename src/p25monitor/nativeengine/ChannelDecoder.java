@@ -19,7 +19,8 @@ import java.nio.file.*;
  *     offset directly. When the signal looks like a modulated carrier (low spread), the channel filter is pulled onto it.
  *     If another channel on the same dongle is locked, its offset is the anchor: the FLL may not wander more than
  *     1.5 kHz from it (an idle channel next to a strong carrier would otherwise be pulled onto the neighbour).</li>
- * <li><b>AFC (after sync)</b>: every frame sync measures the residual offset and re-centres the filter.</li>
+ * <li><b>AFC (after sync)</b>: every frame sync measures the residual offset and re-centres the filter.
+ *     DMR applies the symbol-processor carrier only while synced, and only past what the equalizer can absorb, then holds that correction through the gap.</li>
  * </ul>
  * Optionally writes the channel's I/Q (48 kS/s, about +/-20 kHz around the nominal frequency, no AFC) to a WAV file.
  */
@@ -37,6 +38,8 @@ final class ChannelDecoder {
     }
 
     static final double AFC_LIMIT_HZ = 15000, ANCHOR_RANGE_HZ = 1500;
+    /** The DMR equalizer tops out near ±1.3 kHz. A reading inside this is left to it. */
+    static final double DMR_AFC_RAIL_HZ = 1100;
     /** Hold the FLL once frames were decoded (false only to reproduce the 1.2.0 behaviour in tests). */
     static boolean holdAfterLock = !Boolean.getBoolean("trunkdeck.fllNoHold");
     static final int WINDOW = 24000;           // 0.5 s of 48 kHz samples per demodulator comparison
@@ -53,6 +56,10 @@ final class ChannelDecoder {
     /** Phase 2 TDMA channel: the burst framer (both time slots), else null. */
     final P2Framer p2;
     double afcHz;               // correction applied on top of the nominal offset
+    /** Consecutive blocks with a DMR carrier reading past {@link #DMR_AFC_RAIL_HZ}. */
+    private int dmrAfcPegged;
+    /** Input-sample count before another DMR carrier step is allowed. */
+    private long dmrAfcHoldUntil;
     volatile long lastFrameAt, lastTsbkAt;
     volatile long lastNidSampleAt = -1_000_000;
     /** A DMR or NXDN decoder on this channel has synced at least once. */
@@ -330,6 +337,7 @@ final class ChannelDecoder {
         if (edacs != null && m > 0) edacs.baseband(oi, oq, m);
         if (provoice != null && m > 0) provoice.baseband(oi, oq, m);
         samples += m;
+        applyDmrCarrier(m);
         fll();
         if (samples - windowAt >= WINDOW) { windowAt = samples; compare(); }
     }
@@ -354,6 +362,31 @@ final class ChannelDecoder {
             active = o;
             demodSwitches++;
         }
+    }
+
+    /**
+     * One step of the DMR carrier onto the channel filter. The symbol processor reports the offset its equalizer is
+     * already cancelling, clamped near ±1.3 kHz, and that reading stays large after a retune. Integrating it on every
+     * block walks the filter onto the next channel, so a reading inside the rail is left alone, a pegged reading has
+     * to hold for two blocks, and the next step waits two seconds. Nothing moves while the slot is quiet, so the
+     * correction from the last transmission stays put. The idle-channel FLL stays frozen after the first lock.
+     */
+    private void applyDmrCarrier(int block) {
+        if (block <= 0 || dmr == null || !dmr.synced()) return;
+        double e = dmr.carrierErrorHz();
+        if (Double.isNaN(e) || Math.abs(e) < DMR_AFC_RAIL_HZ) { dmrAfcPegged = 0; return; }
+        if (dmrAfcPegged < 2) dmrAfcPegged++;
+        if (dmrAfcPegged < 2 || samples < dmrAfcHoldUntil) return;
+        double step = 0.6 * e;
+        if (Math.abs(afcHz + step) >= AFC_LIMIT_HZ) return;
+        java.util.function.DoubleSupplier as = anchor;
+        double anc = as == null ? Double.NaN : as.getAsDouble();
+        if (!Double.isNaN(anc) && Math.abs(afcHz + step - anc) > ANCHOR_RANGE_HZ) return;
+        afcHz += step;
+        ch.setOffset(freqHz - centerHz + afcHz);
+        afcSteps++;
+        dmrAfcHoldUntil = samples + 2L * 48000;
+        trace(String.format(java.util.Locale.ROOT, "DMR AFC e=%+.0f -> afc %+.0f", e, afcHz));
     }
 
     /** Pre-sync frequency-locked loop on the mean discriminator output (100 ms windows). */

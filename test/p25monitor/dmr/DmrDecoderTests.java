@@ -33,6 +33,7 @@ public final class DmrDecoderTests {
         colourCodeFilter();
         grantTier3();
         ambe();
+        voiceWithoutLc();
         System.out.println("DmrDecoderTests: " + pass + " passed, " + fail + " failed");
         if (fail > 0) System.exit(1);
     }
@@ -397,5 +398,72 @@ public final class DmrDecoderTests {
             f.setAccessible(true);
             return (int[]) f.get(null);
         } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
+    }
+
+    /**
+     * Repeater slot 1 with voice and a valid EMB, but the embedded bits are not a voice-channel LC. A clear call plays
+     * with no talkgroup. The same stream with the EMB privacy bit set is reported encrypted and stays silent.
+     */
+    static void voiceWithoutLc() {
+        int sf = 6, want = sf * 6 * 3;
+        System.out.println("stream: voice without link control");
+        UnknownLc clear = new UnknownLc();
+        DmrDecoder rx = new DmrDecoder(1L, DmrSignal.CC, 0, null, 0, null, clear, 48000);
+        feed(rx, modulate(unknownVoice(sf, 0), true, 0, 0));
+        System.out.println("       tg 0 frames " + clear.tg0 + "/" + want + ", known " + clear.known + ", ends " + clear.ends);
+        System.out.println("       " + rx.status());
+        check("voice without LC: audio with no talkgroup (" + clear.tg0 + " of " + want + ")", clear.tg0 >= want * 0.70);
+        check("voice without LC: terminator is not counted as known voice", clear.known == 0);
+        check("voice without LC: call ended", clear.ends >= 1);
+
+        System.out.println("stream: encrypted voice without link control");
+        UnknownLc priv = new UnknownLc();
+        rx = new DmrDecoder(1L, DmrSignal.CC, 0, null, 0, null, priv, 48000);
+        feed(rx, modulate(unknownVoice(sf, 1), true, 0, 0));
+        System.out.println("       encrypted " + priv.encrypted + ", voice frames " + (priv.tg0 + priv.known));
+        check("encrypted EMB: reported encrypted", priv.encrypted > 0);
+        check("encrypted EMB: no voice frames", priv.tg0 + priv.known == 0);
+    }
+
+    /** Slot 1 voice, idle on slot 2, no voice header, then a real terminator. {@code pi} is the EMB privacy bit. */
+    static int[] unknownVoice(int superframes, int pi) {
+        List<Integer> dib = new ArrayList<>();
+        Random r = new Random(5);
+        for (int k = 0; k < 300; k++) dib.add(r.nextInt(4));
+        byte[] frame = DmrAmbe.SILENCE;
+        boolean[] zeros = new boolean[32];
+        int[] lcss = {DmrEmbedded.LCSS_FIRST, DmrEmbedded.LCSS_CONT, DmrEmbedded.LCSS_CONT, DmrEmbedded.LCSS_LAST};
+        List<boolean[]> slot1 = new ArrayList<>();
+        for (int s = 0; s < superframes; s++) {
+            slot1.add(DmrVoice.burst(frame, frame, frame, true, DmrSync.Kind.BS_VOICE, 0, null));
+            for (int k = 0; k < 4; k++)
+                slot1.add(DmrVoice.burst(frame, frame, frame, false, DmrSync.Kind.NONE, DmrEmbedded.emb(DmrSignal.CC, pi, lcss[k]), zeros));
+            slot1.add(DmrVoice.burst(frame, frame, frame, false, DmrSync.Kind.NONE, DmrEmbedded.emb(DmrSignal.CC, pi, 0), null));
+        }
+        slot1.add(DmrSignal.term(DmrSignal.TG1, DmrSignal.SRC1));
+        slot1.add(DmrSignal.term(DmrSignal.TG1, DmrSignal.SRC1));
+        int p1 = 0;
+        for (int u = 0; u < slot1.size() * 2; u++) {
+            int slot = u % 2 == 0 ? 1 : 2;
+            boolean[] burst = slot == 1 && p1 < slot1.size() ? slot1.get(p1++) : DmrSignal.idle();
+            for (int d : DmrSignal.dibitsOf(cach(slot, u))) dib.add(d);
+            for (int d : DmrSignal.dibitsOf(burst)) dib.add(d);
+        }
+        return dib.stream().mapToInt(Integer::intValue).toArray();
+    }
+
+    static final class UnknownLc implements DmrDecoder.Listener {
+        int tg0, known, encrypted, ends;
+        public void group(long hz, int slot, int cc, int tg, int src, byte[][] ambe) {
+            if (ambe == null || ambe.length == 0) return;
+            if (tg == 0) tg0 += ambe.length;
+            else known += ambe.length;
+        }
+        public void unit(long hz, int slot, int cc, int t, int s) {}
+        public void encrypted(long hz, int slot, int cc) { encrypted++; }
+        public void end(long hz, int slot) { ends++; }
+        public void grant(DmrTrunk.Grant g) {}
+        public void rest(int r, int s, long h, boolean m) {}
+        public void alias(int src, String text) {}
     }
 }
