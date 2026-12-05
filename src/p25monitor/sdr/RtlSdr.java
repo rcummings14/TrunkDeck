@@ -202,22 +202,40 @@ public final class RtlSdr implements IqSource, IqSource.UsbRestartable {
     }
 
     public synchronized void configure(int ppm, int gainTenths, boolean biasTee) {
-        this.ppm = ppm; this.gainTenths = gainTenths; this.bias = biasTee;
+        this.ppm = ppm; this.bias = biasTee;
         if (ppm != 0) call(l.setPpm, dev, ppm); // returns -2 if unchanged; harmless
-        int rMode, rGain = 0;
+        applyGain(gainTenths);
+        if (l.biasTee != null) call(l.biasTee, dev, biasTee ? 1 : 0);
+    }
+
+    /**
+     * Writes the tuner gain onto the open chip. Manual steps turn tuner AGC off and pick the nearest step the
+     * tuner lists. Auto ({@code gainTenths < 0}) is tuner AGC. The RTL2832 digital AGC stays off.
+     * Safe while samples are streaming: it is a control transfer, not a retune. Returns false when the dongle is closed.
+     * The first real tune reinitializes an R820T (the open path sets the sample rate while the frequency is still 0,
+     * which stands the tuner down), so {@link #tune} and {@link #reopenDevice} call this again after the tune.
+     * An R820T manual step is written with {@code rtlsdr_set_tuner_gain} only. That call clears tuner AGC and writes
+     * the step. {@code rtlsdr_set_tuner_gain_mode(1)} on that chip is a write of gain 0, so a scan retune must not send it.
+     */
+    public synchronized boolean applyGain(int gainTenths) {
+        if (dev == null || dev.address() == 0) return false;
+        this.gainTenths = gainTenths;
+        int rMode = 0, rGain = 0;
         if (gainTenths < 0) { rMode = call(l.gainMode, dev, 0); }
         else {
-            rMode = call(l.gainMode, dev, 1);
             int best = gainTenths, bd = Integer.MAX_VALUE;
             for (int g : gains()) if (Math.abs(g - gainTenths) < bd) { bd = Math.abs(g - gainTenths); best = g; }
+            int tuner = call(l.tunerType, dev);
+            if (tuner != 5 && tuner != 6) rMode = call(l.gainMode, dev, 1); // E4000/FC0013 need the mode bit; R820T/R828D do not
             rGain = call(l.setGain, dev, best);
             this.gainTenths = best;
         }
         int rAgc = call(l.agc, dev, 0);   // RTL2832 digital AGC off (it would raise weak signals into clipping)
         gainReadback = l.getGain != null ? call(l.getGain, dev) : Integer.MIN_VALUE;
-        gainReport = (gainTenths < 0 ? "tuner AGC" : "manual " + gainTenths / 10.0 + " dB") + (gainReadback != Integer.MIN_VALUE ? ", driver reports " + gainReadback / 10.0 + " dB" : "")
+        int shown = this.gainTenths;
+        gainReport = (shown < 0 ? "tuner AGC" : "manual " + shown / 10.0 + " dB") + (gainReadback != Integer.MIN_VALUE ? ", driver reports " + gainReadback / 10.0 + " dB" : "")
                 + (rMode != 0 || rGain != 0 || rAgc != 0 ? String.format(Locale.ROOT, " (driver returned mode %d, gain %d, agc %d)", rMode, rGain, rAgc) : "");
-        if (l.biasTee != null) call(l.biasTee, dev, biasTee ? 1 : 0);
+        return true;
     }
 
     public void setSampleRate(double r) { rate = r; if (dev.address() != 0) call(l.setRate, dev, (int) r); }
@@ -227,6 +245,7 @@ public final class RtlSdr implements IqSource, IqSource.UsbRestartable {
         int r = call(l.setFreq, dev, (int) hz);
         if (r < 0) { error = "Tuning to " + hz + " Hz failed (" + r + ")"; return false; }
         center = hz;
+        applyGain(gainTenths); // the first tune's tuner init restores R820T AGC; write the saved step again
         filled.drainTo(new ArrayList<>()); // queued blocks are from the old frequency (pool refilled below)
         while (free.size() < QUEUE && free.offer(new byte[BUF_LEN])) {}
         flush = 2;
@@ -395,7 +414,10 @@ public final class RtlSdr implements IqSource, IqSource.UsbRestartable {
         dev = pp.get(ValueLayout.ADDRESS, 0);
         call(l.setRate, dev, (int) rate);
         configure(ppm, gainTenths, bias);
-        if (center > 0) call(l.setFreq, dev, (int) center);
+        if (center > 0) {
+            call(l.setFreq, dev, (int) center);
+            applyGain(gainTenths); // same tuner-init wipe as the first tune
+        }
         flush = 2;
         p25monitor.DiagLog.event("sdr", "RTL-SDR #" + index + " closed and reopened" + (at != index ? " (now #" + at + ")" : ""));
     }

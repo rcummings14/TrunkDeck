@@ -394,6 +394,16 @@ public class NativePage extends JPanel {
             g.gridx = 0; g.gridy = 1; g.gridwidth = 4; g.weightx = 1; tunerRows.add(l, g);
             driver.setText("Driver: " + RtlSdr.libraryInfo()); tunerNote.setVisible(false);
         } else {
+            if (busy) {
+                // Listing asks the driver to open each dongle for its serial. One this process already has open
+                // comes back with a blank serial, and the settings key would change. Keep the open dongle's identity.
+                for (RtlSdr.Info open : f.nativeEngine.openRtlInfos()) {
+                    for (int i = 0; i < list.size(); i++) {
+                        RtlSdr.Info shown = list.get(i);
+                        if (shown.index == open.index && shown.serial.isBlank() && !open.serial.isBlank()) list.set(i, open);
+                    }
+                }
+            }
             int y = 1;
             for (RtlSdr.Info d : list) {
                 NativeEngine.TunerSettings ts = NativeEngine.TunerSettings.load(f.app.settings, d.key());
@@ -427,9 +437,19 @@ public class NativePage extends JPanel {
                 bias.setSelected(ts.biasTee);
                 bias.setToolTipText("Powers an LNA through the antenna jack (RTL-SDR Blog v3/v4 only). Leave off unless you use one.");
                 Runnable save = () -> {
-                    ts.role = (String) role.getSelectedItem(); ts.ppm = (Integer) p.getValue(); ts.gainTenths = GAINS[gain.getSelectedIndex()]; ts.biasTee = bias.isSelected();
+                    String newRole = (String) role.getSelectedItem();
+                    int newPpm = (Integer) p.getValue();
+                    int newGain = GAINS[gain.getSelectedIndex()];
+                    boolean newBias = bias.isSelected();
+                    boolean gainChanged = newGain != ts.gainTenths;
+                    boolean other = !Objects.equals(newRole, ts.role) || newPpm != ts.ppm || newBias != ts.biasTee;
+                    ts.role = newRole; ts.ppm = newPpm; ts.gainTenths = newGain; ts.biasTee = newBias;
                     ts.save(f.app.settings, d.key()); f.app.saveSettings();
-                    if (f.nativeEngine.isRunning()) f.toast("Tuner settings saved - press STOP / START to apply.");
+                    if (gainChanged) {
+                        try { f.nativeEngine.applyRtlGain(d.key(), newGain); }
+                        catch (RuntimeException ex) { f.nativeEngine.log("RTL-SDR gain was not applied: " + (ex.getMessage() != null ? ex.getMessage() : ex.toString())); }
+                    }
+                    if (other && f.nativeEngine.isRunning()) f.toast("Tuner settings saved - press STOP / START to apply.");
                 };
                 role.addActionListener(e -> save.run()); gain.addActionListener(e -> save.run()); bias.addActionListener(e -> save.run());
                 p.addChangeListener(e -> save.run());

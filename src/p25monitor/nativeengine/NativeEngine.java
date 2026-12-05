@@ -786,6 +786,29 @@ public final class NativeEngine {
         return d;
     }
 
+    /** Open RTL dongles. The Engine page uses these when a rescan cannot read the serial of a dongle this process already has open. */
+    public synchronized List<RtlSdr.Info> openRtlInfos() {
+        List<RtlSdr.Info> out = new ArrayList<>();
+        for (RtlSdr d : dongles) out.add(d.info());
+        return out;
+    }
+
+    /**
+     * Writes a gain step to the running dongle with this settings key. No-op when monitoring is stopped or that
+     * dongle was not opened. Does not retune, and does not change PPM, role, or bias-T.
+     */
+    public void applyRtlGain(String key, int gainTenths) {
+        if (key == null) return;
+        RtlSdr target = null;
+        synchronized (this) {
+            if (!running || mode != Mode.RTL) return;
+            for (RtlSdr d : dongles) if (key.equals(d.info().key())) { target = d; break; }
+        }
+        if (target == null || !target.applyGain(gainTenths)) return;
+        int applied = target.gainSetting();
+        log("RTL-SDR " + target.info().label().trim() + " gain " + (applied < 0 ? "auto" : applied / 10.0 + " dB"));
+    }
+
     static List<List<Long>> groupChannels(List<Long> ccs, long span) {
         List<Long> s = new ArrayList<>(ccs);
         Collections.sort(s);
