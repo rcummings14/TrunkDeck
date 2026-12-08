@@ -306,7 +306,7 @@ public final class NativeEngine {
         nxdnVoice.clear(); nxdnLogged.clear();
         type2Digital.clear(); type2Grants = 0;
         if (s.edacs()) log("EDACS: " + p25monitor.edacs.EdacsSite.Mode.of(s.edacsMode).label + " addressing, " + s.nxdnChannels.size() + " LCN" + (s.nxdnChannels.size() == 1 ? "" : "s") + " listed; voice is analog FM or ProVoice as each grant says." + (s.nxdnChannels.isEmpty() ? " No LCN=MHz entries on the Systems page: grants can't be followed until they are added." : "") + " If something doesn't work, please report it on GitHub Issues (" + p25monitor.sdr.SoapyDriver.ISSUES_URL + ").");
-        if (s.type2()) log("Motorola Type II (untested): band plan " + s.type2BandPlan() + "; voice is analog FM or P25 as each grant says. If something doesn't work, please report it on GitHub Issues (" + p25monitor.sdr.SoapyDriver.ISSUES_URL + ").");
+        if (s.type2()) log("Motorola Type II (untested): band plan " + s.type2BandPlan() + "; voice is analog FM or P25 as each grant says, or both are tried when a grant leaves the mode out. If something doesn't work, please report it on GitHub Issues (" + p25monitor.sdr.SoapyDriver.ISSUES_URL + ").");
         if (s.type2() && p25monitor.SystemsPage.needsObtPlan(s.type2Plan, s.controlChannelsMHz))
             log("Motorola Type II: the control channel is not on 800 or 900 MHz and the band plan is Auto, so no grants or talkgroups can be shown. "
                     + "Systems page: set Band plan to VHF/UHF and enter the system's base, spacing and offset (several rows separated with ;).");
@@ -990,7 +990,7 @@ public final class NativeEngine {
     }
 
     // ------------------------------------------------------------------ Motorola Type II (untested on air)
-    /** Type II: the voice mode each talkgroup's last grant gave (true = P25). */
+    /** Type II: last known voice mode per talkgroup (true = P25). A mode detected on the voice channel is stored here and does not change {@link #type2Grants}. */
     final Map<Integer, Boolean> type2Digital = new ConcurrentHashMap<>();
     /** Type II: digital grants minus analog grants, the guess for a call whose grant was missed. */
     int type2Grants;

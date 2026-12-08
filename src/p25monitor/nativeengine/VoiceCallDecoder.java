@@ -63,19 +63,19 @@ final class VoiceCallDecoder {
                 public void encrypted() { onProVoiceEncrypted(call); }
             });
             vd.provoice.dottingAlwaysEnds = c.analogVoice;
-        } else if (c.type2 && c.analogVoice) {
+        } else if (c.type2 && c.type2VoiceKnown && c.analogVoice) {
             vd = new ChannelDecoder(t.decoderRate(), t.decoderCenter(c.freq), c.freq, new P25Framer.Listener() {}, afc);
-            vd.analog = new p25monitor.analog.FmReceiver(0, new p25monitor.analog.FmReceiver.Listener() {
-                public void start(double toneHz) {}
-                public void audio(float[] pcm) { onType2Audio(call, pcm); }
-                public void end() {}
-            });
-        } else vd = new ChannelDecoder(t.decoderRate(), t.decoderCenter(c.freq), c.freq, new P25Framer.Listener() {
-            public void ldu(int nac, int duid, byte[][] imbe, P25Framer.LinkControl lc, P25Framer.EncryptionSync ess) { onVoice(call, imbe, lc, ess); }
-            public void tdulc(int nac, P25Framer.LinkControl lc) { onTrunkTdulc(call, lc); }
-            public void terminator(int nac, int duid) { onVoiceEnd(call); }
-            public void nidError() { onVoiceLost(call); }
-        }, afc, e.modulation(), e.preferLsm(), NativeEngine.parseNac(e.sys.nac));
+            vd.analog = new p25monitor.analog.FmReceiver(0, type2AnalogOut(call));
+        } else {
+            vd = new ChannelDecoder(t.decoderRate(), t.decoderCenter(c.freq), c.freq, new P25Framer.Listener() {
+                public void ldu(int nac, int duid, byte[][] imbe, P25Framer.LinkControl lc, P25Framer.EncryptionSync ess) { onVoice(call, imbe, lc, ess); }
+                public void tdulc(int nac, P25Framer.LinkControl lc) { onTrunkTdulc(call, lc); }
+                public void terminator(int nac, int duid) { onVoiceEnd(call); }
+                public void nidError() { onVoiceLost(call); }
+            }, afc, e.modulation(), e.preferLsm(), NativeEngine.parseNac(e.sys.nac));
+            if (c.type2 && !c.type2VoiceKnown)
+                vd.analog = new p25monitor.analog.FmReceiver(0, new p25monitor.analog.AmsGate(() -> type2DigitalAge(call), type2AnalogOut(call)));
+        }
         if (!c.phase2) { final long vf = c.freq; final ChannelDecoder d = vd; vd.anchor = () -> e.tunerAnchor(t, d, vf); }
         c.followed = true; c.followStart = now; c.lastVoice = now; c.hang = false; c.waiting = false;
         if (c.imbe == null && !c.phase2) c.imbe = EngineLibs.newImbe();
@@ -106,6 +106,7 @@ final class VoiceCallDecoder {
 
     void onVoice(ActiveCall c, byte[][] imbe, P25Framer.LinkControl lc, P25Framer.EncryptionSync ess) {
         if (c.ended) return;
+        if (c.type2) noteType2Digital(c);
         long now = System.currentTimeMillis();
         c.ldus++;
         acceptAlias(c, c.freq, lc);
@@ -764,15 +765,59 @@ final class VoiceCallDecoder {
         }
     }
 
+    /**
+     * A P25 voice frame on a Type II channel. Names this talkgroup P25. Does not change the system's grant tally.
+     * An encrypted or not-yet-confirmed frame still counts, so the analog side drops it.
+     */
+    void noteType2Digital(ActiveCall c) {
+        c.type2P25At = System.currentTimeMillis();
+        if (c.type2VoiceKnown && !c.analogVoice) return;
+        boolean wasAnalog = c.type2VoiceKnown && c.analogVoice;
+        c.type2VoiceKnown = true;
+        c.analogVoice = false;
+        e.type2Digital.put(c.tg, Boolean.TRUE);
+        if (c.ev != null) { c.ev.protocol = c.type2Protocol(); e.listener.callUpdated(c.ev); }
+        if (wasAnalog && e.speaker.speaker == c) e.audio.clear();
+    }
+
+    /** The first analog audio released for a Type II call whose mode was not named. Does not override a P25 decision. */
+    void noteType2Analog(ActiveCall c) {
+        if (c.type2VoiceKnown) return;
+        c.type2VoiceKnown = true;
+        c.analogVoice = true;
+        e.type2Digital.put(c.tg, Boolean.FALSE);
+        if (c.ev != null) { c.ev.protocol = c.type2Protocol(); e.listener.callUpdated(c.ev); }
+    }
+
+    /** How long a P25 voice frame keeps analog held. One LDU is about 180 ms, so this outlasts {@link p25monitor.analog.AmsGate}'s digital-now window. */
+    static final int TYPE2_P25_HOLD_MS = 500;
+
+    /** Age of the last P25 frame for {@link p25monitor.analog.AmsGate}: 0 while a frame is current, else no digital. */
+    long type2DigitalAge(ActiveCall c) {
+        if (c.ldus <= 0 || c.type2P25At <= 0) return Long.MAX_VALUE;
+        return System.currentTimeMillis() - c.type2P25At < TYPE2_P25_HOLD_MS ? 0L : Long.MAX_VALUE;
+    }
+
+    p25monitor.analog.FmReceiver.Listener type2AnalogOut(ActiveCall call) {
+        return new p25monitor.analog.FmReceiver.Listener() {
+            public void start(double toneHz) {}
+            public void audio(float[] pcm) { onType2Audio(call, pcm); }
+            public void end() {}
+        };
+    }
+
     /** 20 ms of analog audio at 8 kHz on a Motorola Type II (or EDACS) voice channel. */
     void onType2Audio(ActiveCall c, float[] pcm) {
         if (c.ended) return;
+        if (c.type2 && c.type2VoiceKnown && !c.analogVoice) return;
+        if (c.type2 && !c.type2VoiceKnown) noteType2Analog(c);
         long now = System.currentTimeMillis();
         ChannelDecoder vd = c.vd;
         if (vd != null) vd.lastFrameAt = now;
         if (c.hang) { c.hang = false; c.ptts++; }
         c.lastVoice = now; c.lastSeen = Math.max(c.lastSeen, now);
-        c.voiceFrames++; c.imbeFrames++;
+        c.voiceFrames++;
+        if (!c.type2) c.imbeFrames++;
         c.voiceMs += pcm.length / 8;   // 8 kHz audio
         if (c.emergencyPending && !c.emergency) e.calls.confirmEmergency(c);
         if (c.encrypted) return;

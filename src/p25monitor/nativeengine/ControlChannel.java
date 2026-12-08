@@ -238,8 +238,9 @@ final class ControlChannel {
     }
 
     /**
-     * A Motorola Type II grant or grant update. The voice mode comes from the grant (analog FM or P25); an update does
-     * not say, so the talkgroup's last known mode is used, else the mode most grants on this system have had, else analog.
+     * A Motorola Type II grant or grant update. The voice mode comes from the grant (analog FM or P25). An update does
+     * not say, so the talkgroup's last known mode is used, else the mode most grants on this system have had. When none
+     * of those say, the call is left undecided and both P25 and analog FM are tried until one is heard.
      */
     void type2Grant(int tg, int status, int src, int channel, long hz, Boolean digital, boolean update) {
         synchronized (e) {
@@ -247,6 +248,7 @@ final class ControlChannel {
             if (hz <= 0) return;
             if (digital != null) { e.type2Digital.put(tg, digital); e.type2Grants += digital ? 1 : -1; }
             Boolean known = e.type2Digital.get(tg);
+            boolean decided = digital != null || known != null || e.type2Grants != 0;
             boolean dig = digital != null ? digital : known != null ? known : e.type2Grants > 0;
             String key = "G" + tg;
             ActiveCall c = e.callMap.get(key);
@@ -255,7 +257,7 @@ final class ControlChannel {
                 Long ended = e.recentlyEnded.get(key);
                 if (update && ended != null && now - ended < 2500) return;
                 c = new ActiveCall();
-                c.type2 = true; c.analogVoice = !dig;
+                c.type2 = true; c.type2VoiceKnown = decided; c.analogVoice = decided && !dig;
                 c.tg = tg; c.src = src; c.channel = channel; c.start = now; c.lastSeen = now;
                 c.freq = hz;
                 c.encrypted = p25monitor.motorola.Type2Site.encrypted(status);

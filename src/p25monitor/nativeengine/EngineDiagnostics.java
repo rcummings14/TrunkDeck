@@ -19,13 +19,15 @@ final class EngineDiagnostics {
         String alias = c.alias().isEmpty() ? "" : "  " + c.alias();
         String proto = c.ev == null || c.ev.protocol == null ? "" : c.ev.protocol;
         boolean nxdn = proto.equals("NXDN"), dmr = proto.equals("DMR"), analog = proto.equals("Analog FM"), fusion = proto.equals("Fusion");
-        boolean p25 = !nxdn && !dmr && !analog && !fusion && !c.edacs;   // the frame, talkgroup-check and I/Q rows below are P25 only
+        boolean type2Analog = c.type2 && c.analogVoice && c.ldus == 0;
+        boolean p25 = !nxdn && !dmr && !analog && !fusion && !c.edacs && !type2Analog;   // the frame, talkgroup-check and I/Q rows below are P25 only
         boolean edacsAnalog = c.edacs && c.analogVoice;
         r.add(new String[]{"Talkgroup", fusion ? "Fusion DG-ID " + c.tg + alias + (c.ev.from == null || c.ev.from.isEmpty() ? "" : "  from " + c.ev.from)
                 : (nxdn ? "NXDN " : dmr ? "DMR " : "") + (c.conventional ? "conventional " : "") + c.tg + alias + (c.priority < 100 ? "  (priority " + c.priority + ")" : "")});
         r.add(new String[]{"Status", status});
         String mode = fusion ? "Fusion " + (c.phase2 ? "DN (AMBE+2)" : "VW (IMBE)")
-                : analog || (c.type2 || c.edacs) && c.analogVoice ? "analog FM" : c.edacs ? "ProVoice" : nxdn ? "NXDN" : dmr ? (c.slot >= 0 ? "DMR timeslot " + (c.slot + 1) : "DMR")
+                : c.type2 && !c.type2VoiceKnown ? "Type II"
+                : analog || ((c.type2 || c.edacs) && c.analogVoice) ? "analog FM" : c.edacs ? "ProVoice" : nxdn ? "NXDN" : dmr ? (c.slot >= 0 ? "DMR timeslot " + (c.slot + 1) : "DMR")
                 : c.phase2 ? "Phase 2 TDMA slot " + (c.slot + 1) : "Phase 1 FDMA";
         r.add(new String[]{"Channel", mhz(c.freq) + " MHz  " + mode + (c.conventional ? "" : c.type2 ? String.format("  Type II ch %03X", c.channel) : c.edacs ? "  EDACS LCN " + c.channel : "  ch " + (c.channel >> 12) + "-" + (c.channel & 0xfff)) + (c.tuner != null ? "  on tuner T" + c.tuner.id : "")});
         if (vd != null) {
@@ -53,12 +55,12 @@ final class EngineDiagnostics {
             r.add(new String[]{"Frames", p25 ? String.format(Locale.ROOT, "%d voice LDUs, %d transmissions", c.ldus, c.ptts) : c.ptts + " transmissions"});
         }
         String codec = c.phase2 ? "AMBE+2" : c.edacs ? "ProVoice" : "IMBE";
-        if (edacsAnalog) r.add(new String[]{"Analog audio", c.voiceFrames == 0 ? "none yet" : String.format(Locale.ROOT, "%.1f s", c.voiceMs / 1000.0)});
+        if (edacsAnalog || type2Analog) r.add(new String[]{"Analog audio", c.voiceFrames == 0 ? "none yet" : String.format(Locale.ROOT, "%.1f s", c.voiceMs / 1000.0)});
         else if (c.imbeFrames > 0) r.add(new String[]{codec + " error histogram", TunerAdvice.histSummary(c)});
         if (c.imbeFrames >= 50 && c.imbeBad * 5 > c.imbeFrames)
             r.add(new String[]{"Recommendation", p25 ? "Voice is still damaged: tick Record voice-channel I/Q, let it save 2-3 calls, and send one or two of the .wav files (I/Q folder) together with this text."
                     : "Voice is still damaged: check the antenna, gain and signal level on this channel. (Record voice-channel I/Q works for P25 calls only.)"});
-        if (!edacsAnalog) r.add(new String[]{codec + " voice frames", c.imbeFrames == 0 ? (c.imbe == null ? (c.phase2 ? "AMBE+2 codec not available (needs JMBE 2.x)" : "voice codec not installed") : c.encrypted ? "encrypted - not decoded" : "none yet")
+        if (!edacsAnalog && !type2Analog) r.add(new String[]{codec + " voice frames", c.imbeFrames == 0 ? (c.imbe == null ? (c.phase2 ? "AMBE+2 codec not available (needs JMBE 2.x)" : "voice codec not installed") : c.encrypted ? "encrypted - not decoded" : "none yet")
                 : String.format(Locale.ROOT, "%d decoded, %.2f corrected bits/frame (clean speech 0-1), %.1f%% repeated, %.1f%% muted as noise", c.imbeFrames, (double) c.imbeErrSum / c.imbeFrames, 100.0 * c.imbeRepeat / c.imbeFrames, 100.0 * c.imbeBad / c.imbeFrames)});
         if (p25) r.add(new String[]{"Talkgroup check", c.lcMismatch == 0 ? (c.lastLcTg == -1 ? "not confirmed yet" : c.phase2 ? "OK (MAC PDUs of the slot match)" : "OK (link control matches)") : c.lcMismatch + (c.phase2 ? " MAC PDUs" : " voice frames") + " for other talkgroups rejected"});
         r.add(new String[]{"Audio", String.format(Locale.ROOT, "%d ms buffered (jitter buffer %d ms), %d underruns, %d frames dropped (session)", e.audio.queuedMs(), e.audio.prebufferMs, e.audio.underruns, e.audio.droppedFrames)});
@@ -118,9 +120,13 @@ final class EngineDiagnostics {
     String callLine(ActiveCall c, long now) {
         String st = c.waiting ? "WAITING FOR TUNER" : c.encrypted ? "ENCRYPTED" : c.hang ? "HANG" : c.vd == null ? "-" : "VOICE";
         ChannelDecoder v = c.vd;
+        boolean analogSeconds = c.voiceFrames > 0 && ((c.edacs && c.analogVoice) || (c.type2 && c.analogVoice && c.ldus == 0));
+        String heard = analogSeconds ? String.format(Locale.ROOT, "%.1f s analog", c.voiceMs / 1000.0)
+                : c.imbeFrames == 0 ? "no voice yet"
+                : String.format(Locale.ROOT, "%.2f bits/frame, %.0f%% muted", (double) c.imbeErrSum / c.imbeFrames, 100.0 * c.imbeBad / c.imbeFrames);
         return String.format(Locale.ROOT, "%s%s  %s MHz  %s  %s  %ds  %s  %s%s", c.tg, c.alias().isEmpty() ? "" : " " + c.alias(), mhz(c.freq), c.tuner == null ? "no tuner" : "T" + c.tuner.id, st,
                 (now - c.start) / 1000, v == null || Double.isNaN(v.syncPower) ? "-" : String.format(Locale.ROOT, "%.1f dB", v.syncPower),
-                c.imbeFrames == 0 ? "no voice yet" : String.format(Locale.ROOT, "%.2f bits/frame, %.0f%% muted", (double) c.imbeErrSum / c.imbeFrames, 100.0 * c.imbeBad / c.imbeFrames),
+                heard,
                 c == e.speaker.speaker ? "  SPEAKER" : "");
     }
 

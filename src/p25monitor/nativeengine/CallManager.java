@@ -146,7 +146,7 @@ final class CallManager {
         String why = skipReason(c);
         CallEvent ev = new CallEvent();
         ev.timestamp = e.ts.format(new Date(c.start));
-        ev.protocol = c.type2 ? (c.analogVoice ? "Motorola Type II (analog)" : "Motorola Type II (P25)") : c.edacs ? (c.analogVoice ? "EDACS (analog)" : "EDACS ProVoice") : "APCO-25";
+        ev.protocol = c.type2 ? c.type2Protocol() : c.edacs ? (c.analogVoice ? "EDACS (analog)" : "EDACS ProVoice") : "APCO-25";
         ev.event = eventName(c);
         ev.from = c.src > 0 ? String.valueOf(c.src) : "";
         ev.to = String.valueOf(c.tg);
@@ -271,7 +271,11 @@ final class CallManager {
             boolean stopping = why.equals("engine stopped");
             if (v != null) {
                 if (c.tuner != null && c.tuner != e.ccTuner && c.voiceFrames > 3) e.voice.learnPpm(c.tuner, v);
-                if (c.imbeFrames > 0 && c.edacs)
+                if (c.type2 && c.analogVoice && c.ldus == 0 && c.voiceFrames > 0)
+                    e.log(String.format(Locale.ROOT, "TG %d call (T%d %s): %.1f s of analog audio, level %s, offset %+.0f Hz",
+                            c.tg, c.tuner == null ? 0 : c.tuner.id, NativeEngine.mhz(c.freq), c.voiceMs / 1000.0,
+                            Double.isNaN(v.syncPower) ? "-" : String.format(Locale.ROOT, "%.1f dB", v.syncPower), v.frequencyError()));
+                else if (c.imbeFrames > 0 && c.edacs)
                     e.log(String.format(Locale.ROOT, "TG %d call (T%d %s): %s, level %s, offset %+.0f Hz",
                             c.tg, c.tuner == null ? 0 : c.tuner.id, NativeEngine.mhz(c.freq),
                             c.analogVoice ? String.format(Locale.ROOT, "%.1f s of analog audio", c.voiceMs / 1000.0)

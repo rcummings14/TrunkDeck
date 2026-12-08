@@ -15,8 +15,15 @@ final class ActiveCall {
     int loggedSrc = -1;   // radio last written to the engine log ("TG x: radio NAME (ID)")
     int tg, src = -1, channel, priority = 100, alg = -1;
     long freq, start, lastSeen, lastVoice, followStart, hangSince, waitingSince;
-    /** Motorola Type II call; {@code analogVoice}: its voice channel is analog FM (else P25 Phase 1). */
+    /**
+     * Motorola Type II call. When {@code type2VoiceKnown}, {@code analogVoice} means analog FM, otherwise P25 Phase 1.
+     * When the mode is not known, both are tried.
+     */
     boolean type2, analogVoice;
+    /** The grant, this talkgroup's remembered mode, or the system's grant tally named the voice mode. */
+    boolean type2VoiceKnown;
+    /** Wall-clock time of the last P25 voice frame on this Type II call (0 if none). */
+    long type2P25At;
     /** EDACS call ({@code analogVoice}: analog FM, else ProVoice); {@code channel} is the LCN. */
     boolean edacs;
     /**
@@ -69,5 +76,11 @@ final class ActiveCall {
     volatile ChannelDecoder vd;
 
     String key() { return (unitToUnit ? "U" : "G") + tg; }
+
+    /** Protocol label for a Type II call: plain while the mode is still being heard, then analog or P25. */
+    String type2Protocol() {
+        if (!type2VoiceKnown) return "Motorola Type II";
+        return analogVoice ? "Motorola Type II (analog)" : "Motorola Type II (P25)";
+    }
     String alias() { return t != null && t.alphaTag != null && !t.alphaTag.isBlank() ? t.alphaTag : ""; }
 }

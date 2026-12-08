@@ -44,10 +44,12 @@ public final class Type2EngineTests {
         ActiveCall c = ne.callMap.get("G2432");
         check(c != null && c.type2 && c.analogVoice && c.src == 4002 && c.freq == 851_437_500L && c.ev.protocol.contains("analog") && c.ev.channel.equals("011"),
                 "analog grant starts TG 2432 from radio 4002 on 851.4375: " + (c == null ? null : c.ev.protocol + " ch " + c.ev.channel));
+        check(c != null && c.type2VoiceKnown, "an explicit analog grant names the mode");
         site.osw(new Type2Frame.Osw(4001, false, Type2Site.OP_DIGITAL));
         site.osw(new Type2Frame.Osw(2416 | 8, true, 0x10));
         ActiveCall d = ne.callMap.get("G2416");
         check(d != null && !d.analogVoice && d.encrypted && d.ev.protocol.contains("P25"), "digital grant with the encrypted status bit: P25 call, marked encrypted");
+        check(d != null && d.type2VoiceKnown, "an explicit digital grant names the mode");
         long seen = c.lastSeen;
         Thread.sleep(5);
         site.osw(new Type2Frame.Osw(2432, true, 0x11));
@@ -64,11 +66,13 @@ public final class Type2EngineTests {
         site.osw(new Type2Frame.Osw(3040, true, 0x14));
         ActiveCall unknown = ne.callMap.get("G3040");
         check(unknown != null && !unknown.analogVoice, "late entry on an unheard talkgroup follows the system's usual mode (2 digital grants vs 1 analog)");
+        check(unknown != null && unknown.type2VoiceKnown, "a mode-less grant follows the system tally as a known mode");
 
         // analog audio lands on the call
         ne.voice.onType2Audio(late, new float[160]);
         ne.voice.onType2Audio(late, new float[160]);
         check(late.voiceFrames == 2 && late.pcmLen == 320, "analog voice audio is recorded on the call (" + late.pcmLen + " samples)");
+        check(late.imbeFrames == 0, "Type II analog audio is not counted as IMBE frames");
 
         // saved settings
         s.type2Plan = "obt"; s.obtBaseMHz = 136.0; s.obtSpacingKHz = 12.5; s.obtOffset = 380;
@@ -105,5 +109,75 @@ public final class Type2EngineTests {
         check(RrImport.family("Motorola Type II SmartZone", "") == RrImport.Family.TYPE2 && RrImport.family("Motorola Type II Smartnet", "") == RrImport.Family.TYPE2
                 && RrImport.family("Motorola Type IIi Hybrid", "") == RrImport.Family.TYPE2 && RrImport.family("Project 25 Phase I", "") == RrImport.Family.P25,
                 "RadioReference SmartNet / SmartZone / Type IIi import as Motorola Type II; P25 stays P25");
+
+        // a grant that leaves the mode out, and nothing is remembered yet: try P25 and hold analog until one is heard
+        ne.type2Digital.clear();
+        ne.type2Grants = 0;
+        ne.recentlyEnded.clear();
+        ne.cc.type2Grant(8560, 3, -1, 0x197, 141_420_000L, null, true);
+        ActiveCall u = ne.callMap.get("G8560");
+        check(u != null && u.type2 && u.patch && !u.type2VoiceKnown && !u.analogVoice && "Motorola Type II".equals(u.ev.protocol)
+                && ne.type2Grants == 0 && !ne.type2Digital.containsKey(8560),
+                "a mode-less grant is undecided, not analog: " + (u == null ? null : u.ev.protocol));
+        String undecided = "";
+        for (String[] row : ne.diag.callRows(u, null, "VOICE")) if ("Channel".equals(row[0])) undecided = row[1];
+        check(undecided.contains("Type II") && !undecided.contains("analog FM") && !undecided.contains("Phase 1"), "an undecided call is labeled Type II: " + undecided);
+
+        ne.voice.onVoice(u, new byte[1][], null, null);
+        check(u.type2VoiceKnown && !u.analogVoice && Boolean.TRUE.equals(ne.type2Digital.get(8560)) && u.ev.protocol.contains("P25") && ne.type2Grants == 0,
+                "the first P25 frame names the talkgroup digital without changing the system tally");
+        int frames = u.voiceFrames;
+        ne.voice.onType2Audio(u, new float[160]);
+        check(u.voiceFrames == frames && !u.analogVoice && u.ev.protocol.contains("P25"), "analog audio after P25 is dropped and does not flip the call back");
+
+        ne.calls.endCall(u, "test");
+        ne.recentlyEnded.clear();
+        ne.cc.type2Grant(8560, 3, -1, 0x197, 141_420_000L, null, true);
+        ActiveCall again = ne.callMap.get("G8560");
+        check(again != null && again != u && again.type2VoiceKnown && !again.analogVoice && again.ev.protocol.contains("P25"), "the next grant for that talkgroup starts as P25");
+
+        ne.cc.type2Grant(1008, 0, -1, 0x198, 141_435_000L, null, false);
+        ActiveCall a2 = ne.callMap.get("G1008");
+        check(a2 != null && a2.type2 && !a2.type2VoiceKnown && !a2.analogVoice && "Motorola Type II".equals(a2.ev.protocol), "another mode-less talkgroup starts undecided");
+        ne.voice.onType2Audio(a2, new float[160]);
+        check(a2.type2VoiceKnown && a2.analogVoice && Boolean.FALSE.equals(ne.type2Digital.get(1008)) && a2.ev.protocol.contains("analog")
+                && a2.voiceFrames == 1 && a2.imbeFrames == 0 && ne.type2Grants == 0,
+                "released analog audio names the talkgroup analog and is not scored as IMBE");
+        String line = ne.diag.callLine(a2, System.currentTimeMillis());
+        check(line.contains("s analog") && !line.contains("bits/frame"), "analog Type II is logged in seconds: " + line);
+        boolean analogRow = false, bits = false;
+        for (String[] row : ne.diag.callRows(a2, null, "VOICE")) {
+            if ("Analog audio".equals(row[0]) && row[1].contains("s")) analogRow = true;
+            if (row[0].contains("bits/frame") || row[1].contains("bits/frame")) bits = true;
+        }
+        check(analogRow && !bits, "diagnostics show analog seconds and no IMBE bits/frame line");
+
+        ne.voice.onVoice(a2, new byte[1][], null, null);
+        check(!a2.analogVoice && a2.ev.protocol.contains("P25") && Boolean.TRUE.equals(ne.type2Digital.get(1008)) && ne.type2Grants == 0,
+                "a later P25 frame flips that talkgroup back to digital");
+        a2.ldus = 1;
+        a2.type2P25At = System.currentTimeMillis();
+        check(ne.voice.type2DigitalAge(a2) == 0L, "a fresh P25 frame reports digital now");
+        a2.type2P25At = System.currentTimeMillis() - VoiceCallDecoder.TYPE2_P25_HOLD_MS;
+        check(ne.voice.type2DigitalAge(a2) == Long.MAX_VALUE, "a P25 frame older than the hold does not block analog");
+        a2.ldus = 0;
+        check(ne.voice.type2DigitalAge(a2) == Long.MAX_VALUE, "no P25 frame does not block analog");
+
+        int[] samples = {0}, starts = {0}, ends = {0};
+        long[] age = {Long.MAX_VALUE};
+        p25monitor.analog.AmsGate gate = new p25monitor.analog.AmsGate(() -> age[0], new p25monitor.analog.FmReceiver.Listener() {
+            public void start(double toneHz) { starts[0]++; }
+            public void audio(float[] pcm) { samples[0] += pcm.length; }
+            public void end() { ends[0]++; }
+        });
+        gate.start(0);
+        float[] block = new float[160];
+        for (int i = 0; i < 19; i++) gate.audio(block);
+        check(samples[0] == 0 && !gate.active() && starts[0] == 0, "19 analog blocks stay held");
+        gate.audio(block);
+        check(samples[0] == 20 * 160 && gate.active() && starts[0] == 1, "the 20th block releases the held analog");
+        age[0] = 0L;
+        gate.audio(block);
+        check(!gate.active() && ends[0] == 1 && samples[0] == 20 * 160, "digital now ends the analog call and drops the new block");
     }
 }

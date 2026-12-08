@@ -346,7 +346,7 @@ public class SystemsPage extends JPanel {
                 : edacs
                 ? "Control channel(s) first, then every channel of the site as LCN=MHz in the site's order, for example 1=851.0125, 2=851.2625 (RadioReference lists the LCN next to each frequency). Grants name the LCN; voice is analog FM or ProVoice, as each grant says. (untested)"
                 : type2
-                ? "Control channel(s), primary first. Calls are followed from the control channel; their voice is analog FM or P25, as each grant says. (untested)"
+                ? "Control channel(s), primary first. Calls are followed from the control channel; their voice is analog FM or P25 as each grant says, or both are tried when a grant leaves the mode out. (untested)"
                 : kind == 3
                 ? "Each repeater as number=MHz, using the number the system's grants use: the LPCN on Tier III, the LCN (repeater number) on Capacity Plus, Connect Plus and XPT. RadioReference lists it next to each frequency; Capacity Plus LSN pairs work too (1-2=451.0125). Tier III: put the control channel first as a plain frequency if it is not numbered. Plain frequencies without numbers still work: repeater N is then the Nth frequency. (untested)"
                 : kind == 5
