@@ -68,6 +68,10 @@ public class MonitorPage extends JPanel {
     /** Live call log: save it for Excel, and (if turned on) keep a CSV file per day. */
     final JButton exportBtn = MainFrame.button("Export CSV\u2026", null, Theme.CYAN);
     final JCheckBox historyBox = new JCheckBox("Save daily history");
+    /** Point size of the live call log. The alpha tag stays one point larger. 12 is the original size. */
+    int logFontPt = 12;
+    /** Point size of the active calls list. The alias stays one point larger. 12 is the original size. */
+    int activeFontPt = 12;
     java.util.List<javax.swing.table.TableColumn> allLogCols;
     int[] logDefW, activeDefW;
     static final int[] LOG_COLS = {0, 1, 2, 3, 4, 5, 6, 7, 8};
@@ -180,12 +184,29 @@ public class MonitorPage extends JPanel {
             f.app.saveSettings();
             if (historyBox.isSelected()) f.toast("Calls are saved to a CSV file per day in " + CallHistory.folder());
         });
+        logFontPt = savedLogFont(f.app.settings.getProperty("log.font", "12"));
+        JLabel fontLbl = new JLabel("Font");
+        JSpinner fontSize = new JSpinner(new SpinnerNumberModel(logFontPt, 9, 24, 1));
+        ((JSpinner.DefaultEditor) fontSize.getEditor()).getTextField().setColumns(2);
+        fontSize.setToolTipText("Text size in the live call log (9 to 24). The alpha tag stays one point larger.");
+        fontLbl.setToolTipText(fontSize.getToolTipText());
+        fontSize.addChangeListener(e -> {
+            int n = ((Number) fontSize.getValue()).intValue();
+            if (n == logFontPt) return;
+            logFontPt = n;
+            f.app.settings.setProperty("log.font", String.valueOf(logFontPt));
+            f.app.saveSettings();
+            applyLogFont();
+        });
         logTools.add(logPlay);
         logTools.add(hideData);
         logTools.add(clear);
         logTools.add(exportBtn);
         logTools.add(historyBox);
+        logTools.add(fontLbl);
+        logTools.add(fontSize);
         logCard.add(logTools, BorderLayout.SOUTH);
+        applyLogFont();
 
         // right column
         Layouts.Column right = new Layouts.Column(300);
@@ -358,6 +379,26 @@ public class MonitorPage extends JPanel {
         asp.setPreferredSize(new Dimension(600, 262));
         asp.setMinimumSize(new Dimension(200, 70));
         activeCard.add(asp, BorderLayout.CENTER);
+        activeFontPt = savedLogFont(f.app.settings.getProperty("active.font", "12"));
+        JPanel activeFontBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        activeFontBar.setOpaque(false);
+        JLabel activeFontLbl = new JLabel("Font");
+        JSpinner activeFontSize = new JSpinner(new SpinnerNumberModel(activeFontPt, 9, 24, 1));
+        ((JSpinner.DefaultEditor) activeFontSize.getEditor()).getTextField().setColumns(2);
+        activeFontSize.setToolTipText("Text size in the active calls list (9 to 24). The alias stays one point larger.");
+        activeFontLbl.setToolTipText(activeFontSize.getToolTipText());
+        activeFontSize.addChangeListener(e -> {
+            int n = ((Number) activeFontSize.getValue()).intValue();
+            if (n == activeFontPt) return;
+            activeFontPt = n;
+            f.app.settings.setProperty("active.font", String.valueOf(activeFontPt));
+            f.app.saveSettings();
+            applyActiveFont();
+        });
+        activeFontBar.add(activeFontLbl);
+        activeFontBar.add(activeFontSize);
+        activeCard.add(activeFontBar, BorderLayout.SOUTH);
+        applyActiveFont();
         new javax.swing.Timer(250, e -> { refreshActive(); holdForLive(); refreshHold(); }).start();
         refreshActive();
 
@@ -394,6 +435,57 @@ public class MonitorPage extends JPanel {
         allActiveCols.get(2).setHeaderValue(simple ? "Talkgroup" : "Alias");
     }
     void applyLogCols() { ColumnLayout.apply(table, allLogCols, LOG_COLS, logDefW, f.app.settings.getProperty("ui.cols.log")); }
+
+    /** Saved log.font, clamped to 9–24. A blank or broken value stays at the original 12. */
+    static int savedLogFont(String s) {
+        try {
+            return Math.max(9, Math.min(24, Integer.parseInt(s.trim())));
+        } catch (RuntimeException e) {
+            return 12;
+        }
+    }
+
+    /** At 12 the log keeps the original 26px rows. Other sizes follow the text, and never shrink below 20. */
+    static int logRowHeight(int pt, int textPx) {
+        return pt == 12 ? 26 : Math.max(20, textPx + 8);
+    }
+
+    /** Size the log rows and header to match logFontPt. At 12 the table keeps the original row height and header font. */
+    void applyLogFont() {
+        javax.swing.table.JTableHeader header = table.getTableHeader();
+        if (header != null) {
+            Font laf = UIManager.getFont("TableHeader.font");
+            header.setFont(logFontPt == 12 && laf != null ? laf : Theme.ui(Font.PLAIN, logFontPt));
+            header.resizeAndRepaint();
+        }
+        int text = Math.max(
+                table.getFontMetrics(Theme.ui(Font.BOLD, logFontPt + 1f)).getHeight(),
+                table.getFontMetrics(Theme.mono(Font.PLAIN, (float) logFontPt)).getHeight());
+        table.setRowHeight(logRowHeight(logFontPt, text));
+        table.revalidate();
+        table.repaint();
+    }
+
+    /** At 12 the active list keeps the original 22px rows. Other sizes follow the text, and never shrink below 18. */
+    static int activeRowHeight(int pt, int textPx) {
+        return pt == 12 ? 22 : Math.max(18, textPx + 6);
+    }
+
+    /** Size the active-call rows and header to match activeFontPt. At 12 the table keeps the original row height and header font. */
+    void applyActiveFont() {
+        javax.swing.table.JTableHeader header = activeTable.getTableHeader();
+        if (header != null) {
+            Font laf = UIManager.getFont("TableHeader.font");
+            header.setFont(activeFontPt == 12 && laf != null ? laf : Theme.ui(Font.PLAIN, activeFontPt));
+            header.resizeAndRepaint();
+        }
+        int text = Math.max(
+                activeTable.getFontMetrics(Theme.ui(Font.BOLD, activeFontPt + 1f)).getHeight(),
+                activeTable.getFontMetrics(Theme.mono(Font.BOLD, (float) activeFontPt)).getHeight());
+        activeTable.setRowHeight(activeRowHeight(activeFontPt, text));
+        activeTable.revalidate();
+        activeTable.repaint();
+    }
 
     /** Export CSV...: the selected rows (two or more), else the whole log, oldest first. */
     void exportLog() {
@@ -930,7 +1022,7 @@ public class MonitorPage extends JPanel {
             super.getTableCellRendererComponent(t, val, sel, false, r, c);
             var v = activeModel.rows.get(r);
             setBorder(new EmptyBorder(0, 8, 0, 8));
-            setFont(c == 2 ? Theme.ui(v.audible ? Font.BOLD : Font.PLAIN, 13f) : Theme.mono(v.audible ? Font.BOLD : Font.PLAIN, 12f));
+            setFont(c == 2 ? Theme.ui(v.audible ? Font.BOLD : Font.PLAIN, activeFontPt + 1f) : Theme.mono(v.audible ? Font.BOLD : Font.PLAIN, (float) activeFontPt));
             Color fg = v.emergency ? Theme.RED : v.encrypted ? Theme.VIOLET : v.audible ? Theme.CYAN : v.state.startsWith("WAITING") ? Theme.AMBER
                     : v.state.equals("HANG") || v.state.equals("LISTENING") ? Theme.DIM : Theme.TEXT;
             if (c == 0 && v.recording && !v.onSpeaker) fg = Theme.RED;
@@ -946,7 +1038,8 @@ public class MonitorPage extends JPanel {
             setBorder(new EmptyBorder(0, 8, 0, 8));
             boolean playing = RecordingFiles.matchesPlaying(row.e, AudioPlayer.currentFile());
             int style = (c == 2 || playing) ? Font.BOLD : Font.PLAIN;
-            setFont(c == 2 || (playing && c == 0) ? Theme.ui(style, 13f) : c <= 1 || c >= 4 ? Theme.mono(style, 12f) : Theme.ui(style, 12f));
+            float sz = logFontPt;
+            setFont(c == 2 || (playing && c == 0) ? Theme.ui(style, sz + 1f) : c <= 1 || c >= 4 ? Theme.mono(style, sz) : Theme.ui(style, sz));
             Color fg = Theme.TEXT;
             if (row.e.isEmergency()) fg = Theme.RED;
             else if (row.e.isEncrypted()) fg = Theme.VIOLET;
