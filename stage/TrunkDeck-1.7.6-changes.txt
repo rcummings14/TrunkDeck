@@ -1,0 +1,12 @@
+TrunkDeck 1.7.6 beta
+Changes from TrunkDeck 1.7.5
+
+This is a beta. TrunkDeck 1.7.5 stays the regular release.
+
+This beta starts from the current 1.7.5 release. There are no feature changes yet.
+
+Your systems, talkgroups, settings, and recordings stay in %APPDATA%\TrunkDeck. Installing this beta does not erase them.
+
+Install
+- Unzip TrunkDeck-1.7.6-windows.zip, open TrunkDeck\windows, and double-click Install.bat.
+- On Linux, open a terminal in the linux folder and run ./install.sh.

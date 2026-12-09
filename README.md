@@ -14,6 +14,10 @@ Also EDACS, Yaesu System Fusion DN voice and analog FM (tested on real systems),
 
 If TrunkDeck is useful to you, you can support it here: [https://paypal.me/TrunkDeck](https://paypal.me/TrunkDeck)
 
+## What's new in 1.7.6 beta
+
+This is a beta. It starts from the current 1.7.5 release. TrunkDeck 1.7.5 stays the regular release. There are no feature changes yet.
+
 ## What's new in 1.7.5
 
 * **More kinds of radio system** (new; **untested** on real systems unless marked tested; please report how they work on
