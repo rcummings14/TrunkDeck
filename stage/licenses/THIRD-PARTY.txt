@@ -1,4 +1,4 @@
-TrunkDeck 1.7.5 - third-party components
+TrunkDeck 1.7.6 - third-party components
 =========================================
 
 Bundled in this zip

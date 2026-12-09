@@ -1,4 +1,4 @@
-# TrunkDeck 1.7.5 — P25 Phase 1 and Phase 2 trunking monitor (Windows & Linux)
+# TrunkDeck 1.7.6 — P25 Phase 1 and Phase 2 trunking monitor (Windows & Linux)
 
 TrunkDeck is a scanner-style dashboard for **P25 trunked radio systems** (Phase 1 or Phase 2 TDMA control channel; Phase 1 and Phase 2 voice).
 New in 1.7.5: EDACS, Yaesu System Fusion DN voice and analog FM (tested on real systems), and, **untested**: DMR, NXDN, Motorola Type II (SmartNet / SmartZone), ProVoice and Fusion VW voice (see below). Type in a control channel, load your
@@ -221,7 +221,7 @@ which receiver, driver versions and operating system you have.
 
 ## Pick your system
 
-Download **TrunkDeck-1.7.5-windows.zip** (Windows) or **TrunkDeck-1.7.5-linux.tar.gz** (Linux) from the GitHub
+Download **TrunkDeck-1.7.6-windows.zip** (Windows) or **TrunkDeck-1.7.6-linux.tar.gz** (Linux) from the GitHub
 Release and unpack it. Inside the `TrunkDeck` folder you'll find (each download has only its own installer folder):
 
 ```
