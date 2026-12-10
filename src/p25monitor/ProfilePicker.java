@@ -74,10 +74,11 @@ public final class ProfilePicker {
 
         JButton open = new JButton("Open");
         JButton make = new JButton("New profile");
+        JButton delete = new JButton("Delete");
         JButton cancel = new JButton("Cancel");
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         buttons.setOpaque(false);
-        buttons.add(open); buttons.add(make); buttons.add(cancel);
+        buttons.add(open); buttons.add(make); buttons.add(delete); buttons.add(cancel);
         root.add(buttons, BorderLayout.SOUTH);
         dialog.setContentPane(root);
         dialog.getRootPane().setDefaultButton(open);
@@ -87,14 +88,23 @@ public final class ProfilePicker {
         });
 
         Choice[] chosen = new Choice[1];
+        Runnable applySelection = () -> {
+            Profiles.Entry sel = list.getSelectedValue();
+            open.setEnabled(sel != null && !sel.inUse);
+            boolean copy = savedCopy(library, sel);
+            delete.setEnabled(sel != null && copy && !sel.inUse);
+            if (sel == null) delete.setToolTipText(null);
+            else if (sel.inUse) delete.setToolTipText("That profile is already open in another TrunkDeck window.");
+            else if (!copy) delete.setToolTipText("The usual profile stays. Delete a saved copy instead.");
+            else delete.setToolTipText("Remove this saved copy. Recordings are kept.");
+        };
         Runnable fill = () -> {
             model.clear();
             for (Profiles.Entry entry : entries) model.addElement(entry);
             int firstFree = -1;
             for (int i = 0; i < model.size(); i++) if (!model.get(i).inUse) { firstFree = i; break; }
             if (model.size() > 0) list.setSelectedIndex(firstFree >= 0 ? firstFree : 0);
-            Profiles.Entry sel = list.getSelectedValue();
-            open.setEnabled(sel != null && !sel.inUse);
+            applySelection.run();
         };
         // entries is reassigned only through a holder so Fill can reload
         List<?>[] current = new List<?>[] { entries };
@@ -107,14 +117,12 @@ public final class ProfilePicker {
             int firstFree = -1;
             for (int i = 0; i < model.size(); i++) if (!model.get(i).inUse) { firstFree = i; break; }
             if (model.size() > 0) list.setSelectedIndex(firstFree >= 0 ? firstFree : 0);
-            Profiles.Entry sel = list.getSelectedValue();
-            open.setEnabled(sel != null && !sel.inUse);
+            applySelection.run();
         };
         fill.run();
         list.addListSelectionListener(e -> {
             if (e.getValueIsAdjusting()) return;
-            Profiles.Entry sel = list.getSelectedValue();
-            open.setEnabled(sel != null && !sel.inUse);
+            applySelection.run();
         });
         Runnable openSelected = () -> {
             Profiles.Entry sel = list.getSelectedValue();
@@ -131,6 +139,14 @@ public final class ProfilePicker {
             } catch (IOException ex) { warn(dialog, "Could not open that profile.\n" + text(ex)); }
         };
         open.addActionListener(e -> openSelected.run());
+        delete.addActionListener(e -> {
+            Profiles.Entry sel = list.getSelectedValue();
+            if (sel == null || sel.inUse || !savedCopy(library, sel)) return;
+            if (!confirmDelete(dialog, sel.name)) return;
+            try { Profiles.delete(library, sel.dir); }
+            catch (IOException ex) { warn(dialog, text(ex).isBlank() ? "Could not delete that profile." : text(ex)); }
+            reload.run();
+        });
         list.addMouseListener(new MouseAdapter() {
             public void mouseClicked(MouseEvent e) { if (e.getClickCount() == 2) openSelected.run(); }
         });
@@ -314,6 +330,22 @@ public final class ProfilePicker {
         final String key;
         final String label;
         Found(String key, String label) { this.key = key; this.label = label; }
+    }
+
+    /** Confirm before a saved copy is removed. Cancel is the default. */
+    static boolean confirmDelete(Component parent, String name) {
+        Object[] options = {"Delete", "Cancel"};
+        int go = JOptionPane.showOptionDialog(parent,
+                "Delete " + name + "?\n\nIts systems and settings are removed. Recordings are kept.",
+                "Delete profile", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE, null, options, options[1]);
+        return go == 0;
+    }
+
+    /** A saved copy is a direct child of library/profiles. The usual profile is not. */
+    private static boolean savedCopy(Path library, Profiles.Entry sel) {
+        if (sel == null || sel.dir == null || library == null) return false;
+        Path parent = sel.dir.toAbsolutePath().normalize().getParent();
+        return parent != null && parent.equals(library.toAbsolutePath().normalize().resolve(Profiles.DIR));
     }
 
     private static String askName(Component parent, Path library, String title, String message, String initial) {

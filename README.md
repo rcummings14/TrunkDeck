@@ -33,9 +33,14 @@ window, and it stays there until that window is stopped. You can set it on the E
 is plugged in, the profile is still saved. Choose the dongles on the Engine page once a stick is plugged in.
 
 The window title is the profile name. At the top, **PROFILE** shows that name. Click it for **Rename this
-profile** or **Save a copy for another window**. Setup & Help has the same save-a-copy button. A copy asks
-for a name, then the same dongle list. A checked dongle keeps the role it already had. An unchecked dongle
-is Off. TrunkDeck says the copy was saved. Open TrunkDeck again and pick it.
+profile**, **Save a copy for another window**, or **Delete this profile**. Setup & Help has the same
+buttons. A copy asks for a name, then the same dongle list. A checked dongle keeps the role it already
+had. An unchecked dongle is Off. TrunkDeck says the copy was saved. Open TrunkDeck again and pick it.
+
+**Delete** removes a saved copy. On **Open a profile**, select the copy and press **Delete**. TrunkDeck
+asks first. That copy's systems and settings are removed. Recordings are kept. The usual profile stays.
+A profile already open in another window stays until that window is closed. Deleting the copy this
+window has open closes this window. The other windows stay open.
 
 Each window still listens to one system. To hear a second system at the same time, save a copy, open that
 copy in another window, select the other system there, and give that window its own dongle. You can change

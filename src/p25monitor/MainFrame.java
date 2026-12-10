@@ -58,7 +58,7 @@ public class MainFrame extends JFrame {
     final Tray.Host host = trayHost();
     /** The process exit at the end of quit(); tests replace it. */
     static java.util.function.IntConsumer exitHook = System::exit;
-    /** Profile name in the header. Click it to rename this window or save a copy. */
+    /** Profile name in the header. Click it to rename this window, save a copy, or delete a saved copy. */
     JLabel brandTitle;
     /** Launch auto-start countdown. Null when it is not running. */
     javax.swing.Timer autoStartTimer;
@@ -715,7 +715,7 @@ public class MainFrame extends JFrame {
         setTitle(App.NAME + " \u2014 " + name);
         brandTitle.setText("<html><span style='font-size:17px;font-weight:bold;color:#DCE6F0'>TRUNK<span style='color:#00E5FF'>DECK</span></span><br>"
                 + "<span style='color:#7D8FA3;font-size:10px'>PROFILE \u00b7 " + MonitorPage.esc(name) + "</span></html>");
-        brandTitle.setToolTipText("Click to rename this profile or save a copy for another window.");
+        brandTitle.setToolTipText("Click to rename this profile, save a copy for another window, or delete a saved copy.");
         brandTitle.setPreferredSize(null);
         Dimension tp = brandTitle.getPreferredSize();
         brandTitle.setPreferredSize(new Dimension(tp.width + Layouts.s(14), tp.height));   // HTML labels measure a little short
@@ -726,6 +726,7 @@ public class MainFrame extends JFrame {
         JPopupMenu menu = new JPopupMenu();
         menu.add("Rename this profile").addActionListener(e -> renameProfile());
         menu.add("Save a copy for another window").addActionListener(e -> saveProfileCopy());
+        menu.add("Delete this profile").addActionListener(e -> deleteThisProfile());
         return menu;
     }
 
@@ -753,6 +754,43 @@ public class MainFrame extends JFrame {
             toast("Saved profile " + name + ". Open TrunkDeck again and pick it.");
         } catch (IOException | IllegalArgumentException ex) {
             toast(ex.getMessage() == null ? "Could not save that copy." : ex.getMessage());
+        }
+    }
+
+    /** The usual profile is the library itself. A saved copy lives under library/profiles. */
+    boolean usualProfile() {
+        if (app.profile == null) return true;
+        Path library = Profiles.libraryOf(app.profile);
+        if (library == null) return true;
+        try {
+            if (Files.exists(app.profile) && Files.exists(library) && Files.isSameFile(app.profile, library)) return true;
+        } catch (IOException ignored) {}
+        return app.profile.toAbsolutePath().normalize().equals(library.toAbsolutePath().normalize());
+    }
+
+    /** Remove the saved copy this window has open, then close this window. Other windows stay. */
+    void deleteThisProfile() {
+        if (usualProfile()) {
+            JOptionPane.showMessageDialog(this, "The usual profile stays. Delete a saved copy instead.",
+                    "Delete profile", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        if (!ProfilePicker.confirmDelete(this, app.profileLabel())) return;
+        Profiles.Held held = app.profileHold;
+        try {
+            cancelAutoStart();
+            setTitle(App.NAME + " \u2014 stopping\u2026");
+            nativeEngine.stop();
+            AudioPlayer.stop();
+            if (lanCard != null) lanCard.shutdown();
+            DiagLog.detach();
+            Profiles.deleteHeld(Profiles.libraryOf(app.profile), app.profile, held);
+            app.profileHold = null;
+            tray.dispose();
+            dispose();
+            exitHook.accept(0);
+        } catch (Exception ex) {
+            toast(ex.getMessage() == null ? "Could not delete that profile." : ex.getMessage());
         }
     }
 

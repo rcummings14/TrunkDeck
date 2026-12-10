@@ -97,8 +97,12 @@ public class HelpPage extends JPanel {
         JButton copy = MainFrame.button("Save a copy for another window", null, Theme.CYAN);
         copy.setHorizontalAlignment(SwingConstants.LEFT);
         copy.addActionListener(e -> f.saveProfileCopy());
+        JButton delete = MainFrame.button("Delete this profile", null, Theme.CYAN);
+        delete.setHorizontalAlignment(SwingConstants.LEFT);
+        delete.addActionListener(e -> f.deleteThisProfile());
         buttons.add(rename);
         buttons.add(copy);
+        buttons.add(delete);
         body.add(profileLbl, BorderLayout.NORTH);
         body.add(buttons, BorderLayout.CENTER);
         card.add(body, BorderLayout.CENTER);
@@ -265,7 +269,7 @@ public class HelpPage extends JPanel {
                 "A diagnostic log is kept in the settings folder: <b>logs\\trunkdeck.log</b> on Windows (<b>%APPDATA%\\TrunkDeck\\logs\\trunkdeck.log</b>) and <b>logs/trunkdeck.log</b> on Linux (<b>~/.trunkdeck/logs/trunkdeck.log</b>). " +
                 "It rotates (trunkdeck.log, then trunkdeck.1.log and trunkdeck.2.log). Passwords, keys, home paths and IP addresses are not written. " +
                 "The on-screen engine log (Show engine log) is only the last 800 lines and is not saved.</li>" +
-                "<li><b>Profiles</b>: each open window is its own profile. Its systems, settings, and the dongle choices on the Engine page stay with that profile. Open TrunkDeck again to pick a profile or create one. A profile that is already open in another window cannot be opened again. Click the profile name at the top to rename this profile or save a copy for another window. Each window still needs its own dongle.</li></ul>" +
+                "<li><b>Profiles</b>: each open window is its own profile. Its systems, settings, and the dongle choices on the Engine page stay with that profile. Open TrunkDeck again to pick a profile or create one. A profile that is already open in another window cannot be opened again. Click the profile name at the top to rename this profile, save a copy for another window, or delete a saved copy. The usual profile stays. Recordings are kept. Each window still needs its own dongle.</li></ul>" +
                 "</body></html>";
     }
 }

@@ -132,6 +132,36 @@ public final class Profiles {
         writeSettings(dir, p);
     }
 
+    /**
+     * Remove a saved copy this process does not have open. The usual profile stays.
+     * A profile open in another window stays. Recordings live outside the profile and stay.
+     */
+    public static void delete(Path library, Path dir) throws IOException {
+        requireSavedCopy(library, dir);
+        Held held = tryLock(dir);
+        if (held == null) throw new IOException("That profile is already open in another TrunkDeck window.");
+        try {
+            removeContentsExceptLock(dir);
+            held.close();
+            held = null;
+            finishRemove(dir);
+        } finally {
+            if (held != null) held.close();
+        }
+    }
+
+    /**
+     * Remove the saved copy this window already holds. Monitoring must be stopped and the diagnostic
+     * log detached first, or Windows cannot remove the folder. The hold is closed here.
+     */
+    public static void deleteHeld(Path library, Path dir, Held held) throws IOException {
+        requireSavedCopy(library, dir);
+        if (held == null) throw new IOException("That profile is already open in another TrunkDeck window.");
+        removeContentsExceptLock(dir);
+        held.close();
+        finishRemove(dir);
+    }
+
     /** Dongle roles that are actually set, other than off. "no dongles chosen" when there are none. */
     public static String tunerSummary(Properties p) {
         if (p == null) return "no dongles chosen";
@@ -506,6 +536,51 @@ public final class Profiles {
             if (Files.exists(a) && Files.exists(b)) return Files.isSameFile(a, b);
         } catch (IOException ignored) {}
         return a.toAbsolutePath().normalize().equals(b.toAbsolutePath().normalize());
+    }
+
+    /** A direct child of library/profiles. The usual profile, a link, and anything outside are refused. */
+    private static void requireSavedCopy(Path library, Path dir) throws IOException {
+        if (library == null || dir == null || samePath(library, dir))
+            throw new IOException("The usual profile stays. Delete a saved copy instead.");
+        if (Files.isSymbolicLink(dir) || !Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS))
+            throw new IOException("That profile cannot be deleted.");
+        Path profiles = library.resolve(DIR);
+        if (Files.isSymbolicLink(profiles) || !Files.isDirectory(profiles, LinkOption.NOFOLLOW_LINKS))
+            throw new IOException("That profile cannot be deleted.");
+        Path parent = dir.toAbsolutePath().normalize().getParent();
+        if (parent == null || !parent.equals(profiles.toAbsolutePath().normalize()))
+            throw new IOException("That profile cannot be deleted.");
+        Path realDir = dir.toRealPath(LinkOption.NOFOLLOW_LINKS);
+        Path realProfiles = profiles.toRealPath(LinkOption.NOFOLLOW_LINKS);
+        if (realDir.getParent() == null || !realDir.getParent().equals(realProfiles))
+            throw new IOException("That profile cannot be deleted.");
+    }
+
+    /** Files and folders inside the profile, deepest first. The lock stays until the caller closes it. A link is removed and its target is not. */
+    private static void removeContentsExceptLock(Path dir) throws IOException {
+        Path realRoot = dir.toRealPath(LinkOption.NOFOLLOW_LINKS);
+        Path lock = dir.resolve(LOCK);
+        List<Path> paths;
+        try (var walk = Files.walk(dir)) { paths = walk.toList(); }
+        for (Path p : paths) {
+            if (p.equals(dir) || p.equals(lock) || Files.isSymbolicLink(p)) continue;
+            Path real = p.toRealPath(LinkOption.NOFOLLOW_LINKS);
+            if (!real.startsWith(realRoot)) throw new IOException("That profile cannot be deleted.");
+        }
+        for (int i = paths.size() - 1; i >= 0; i--) {
+            Path p = paths.get(i);
+            if (p.equals(dir) || p.equals(lock)) continue;
+            if (Files.isSymbolicLink(p)) { Files.deleteIfExists(p); continue; }
+            Path real = p.toRealPath(LinkOption.NOFOLLOW_LINKS);
+            if (!real.startsWith(realRoot)) throw new IOException("That profile cannot be deleted.");
+            Files.deleteIfExists(p);
+        }
+    }
+
+    private static void finishRemove(Path dir) throws IOException {
+        Files.deleteIfExists(dir.resolve(LOCK));
+        Files.deleteIfExists(dir);
+        if (Files.exists(dir, LinkOption.NOFOLLOW_LINKS)) throw new IOException("Could not delete that profile.");
     }
 
     private static void closeQuietly(Closeable c) {

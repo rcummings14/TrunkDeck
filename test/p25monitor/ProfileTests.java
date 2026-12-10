@@ -61,6 +61,7 @@ public final class ProfileTests {
             corrupt(root);
             missingLibrary(root);
             renameFileOnly(library, city);
+            deletes(root, library, city);
         } finally {
             for (Profiles.Held held : holds) if (held != null) held.close();
             if (oldHome == null) System.clearProperty("user.home");
@@ -447,6 +448,81 @@ public final class ProfileTests {
         check(!Files.exists(missing), "checking a name does not create the library");
         check(!Files.exists(missing.resolve(".instance.lock")), "checking a name does not create a lock");
         check(!Files.exists(missing.resolve("profiles")), "checking a name does not create profiles");
+    }
+
+    static void deletes(Path root, Path library, Path city) throws IOException {
+        Path outside = root.resolve("outside-recordings");
+        Files.createDirectories(outside);
+        Files.writeString(outside.resolve("keep.txt"), "keep\n", StandardCharsets.UTF_8);
+        refused(library, library, "The usual profile stays. Delete a saved copy instead.", "the usual profile is refused");
+        check(Files.exists(library.resolve("settings.properties")), "refusing the usual profile leaves it in place");
+        refused(library, outside, "That profile cannot be deleted.", "a folder outside profiles is refused");
+        Path escape = library.resolve("profiles").resolve("city").resolve("..").resolve("..").resolve("outside-recordings");
+        refused(library, escape, "That profile cannot be deleted.", "a path that leaves profiles is refused");
+        Path upToLibrary = library.resolve("profiles").resolve("city").resolve("..").resolve("..");
+        refused(library, upToLibrary, "The usual profile stays. Delete a saved copy instead.", "a path back to the usual profile is refused");
+        check(Files.exists(outside.resolve("keep.txt")), "a refused delete leaves the outside folder");
+
+        Path file = library.resolve("profiles").resolve("not-a-folder");
+        Files.writeString(file, "x\n", StandardCharsets.UTF_8);
+        refused(library, file, "That profile cannot be deleted.", "a file under profiles is refused");
+        check(Files.exists(file), "a refused file stays");
+
+        Path spare = Profiles.create(library, "Spare");
+        Files.createDirectories(spare.resolve("systems").resolve("site"));
+        Files.writeString(spare.resolve("systems").resolve("site").resolve("system.properties"), "name=Site\n", StandardCharsets.UTF_8);
+        Files.createDirectories(spare.resolve("logs"));
+        Files.writeString(spare.resolve("logs").resolve("trunkdeck.log"), "log\n", StandardCharsets.UTF_8);
+        Path recordings = Paths.get(load(spare.resolve("settings.properties")).getProperty("recordings.dir"));
+        Files.createDirectories(recordings);
+        Files.writeString(recordings.resolve("call.wav"), "audio\n", StandardCharsets.UTF_8);
+        boolean linked = false;
+        try {
+            Files.createSymbolicLink(spare.resolve("leak"), outside);
+            linked = Files.isSymbolicLink(spare.resolve("leak"));
+        } catch (IOException | UnsupportedOperationException ex) { linked = false; }
+
+        Profiles.Held locked = Profiles.tryLock(spare);
+        check(locked != null, "Spare locks");
+        refused(library, spare, "That profile is already open in another TrunkDeck window.", "an open profile is refused");
+        check(Files.isDirectory(spare), "an open profile stays");
+        check(Files.exists(spare.resolve("systems").resolve("site").resolve("system.properties")), "an open profile keeps its system");
+        if (locked != null) locked.close();
+
+        Profiles.delete(library, spare);
+        check(!Files.exists(spare), "delete removes a saved copy that is not open");
+        check(Files.exists(recordings.resolve("call.wav")), "deleting a profile keeps its recordings");
+        check(Files.exists(outside.resolve("keep.txt")), "delete leaves a folder outside profiles");
+        if (linked) check(!Files.exists(spare.resolve("leak")) && Files.isDirectory(outside), "delete removes a link and not its target");
+        check(Files.isDirectory(city), "delete leaves the other profile");
+        check(Files.isDirectory(library.resolve("profiles").resolve("county")), "delete leaves a second saved copy");
+        check(Files.exists(library.resolve("settings.properties")), "delete leaves the usual profile");
+        check(Files.exists(library.resolve("systems").resolve("zz-only").resolve("system.properties")), "delete leaves the usual profile's systems");
+        check(Files.exists(file), "delete leaves an unrelated file under profiles");
+
+        Path heldCopy = Profiles.create(library, "Held Copy");
+        Files.writeString(heldCopy.resolve("streams.properties"), "name=Keep\n", StandardCharsets.UTF_8);
+        Profiles.Held own = Profiles.tryLock(heldCopy);
+        try { Profiles.deleteHeld(library, heldCopy, null); check(false, "delete without the hold is refused"); }
+        catch (IOException ex) {
+            check("That profile is already open in another TrunkDeck window.".equals(ex.getMessage()), "delete without the hold says the profile is open");
+        }
+        check(Files.exists(heldCopy.resolve("streams.properties")), "a missing hold does not delete the profile");
+        Profiles.deleteHeld(library, heldCopy, own);
+        if (own != null) own.close();
+        check(!Files.exists(heldCopy), "the window that holds a saved copy can delete it");
+        boolean gone = true;
+        for (Profiles.Entry entry : Profiles.list(library)) if ("Spare".equals(entry.name) || "Held Copy".equals(entry.name)) gone = false;
+        check(gone, "a deleted profile leaves the list");
+    }
+
+    static void refused(Path library, Path dir, String message, String what) {
+        try {
+            Profiles.delete(library, dir);
+            check(false, what);
+        } catch (IOException ex) {
+            check(message.equals(ex.getMessage()), what);
+        }
     }
 
     static void renameFileOnly(Path library, Path city) throws IOException {

@@ -34,6 +34,11 @@ public final class DiagLog {
         synchronized (LOCK) { dir = profile.resolve("logs"); }
     }
 
+    /** Stop writing. Delete can then remove the profile folder on Windows. */
+    public static void detach() {
+        synchronized (LOCK) { dir = null; }
+    }
+
     public static Path directory() { synchronized (LOCK) { return dir; } }
 
     public static Path currentFile() {
