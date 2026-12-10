@@ -11,7 +11,15 @@ It talks to your Airspy R2, Airspy Mini and RTL-SDR dongles directly. No other r
 receivers (1.7.0, **untested**) need the free SoapySDR drivers installed - see *Supported receivers*.
 
 **New in 1.7.6 beta – each window is its own profile**
+A short video shows the first open, how to open systems already on this computer, and how to run more than one window: https://github.com/rcummings14/TrunkDeck/releases/download/v1.7.6-beta/TrunkDeck-how-profiles.mp4
+
 **Profiles** are what this beta is for: keep more than one setup and run them at the same time. Each window is its own profile, with its own systems, its own settings, and its own dongles. As many windows as you open stay open together, and each one uses the sticks you gave it. Thanks to Tim for the idea. This is a beta. TrunkDeck 1.7.5 stays the regular release. Your existing settings stay the usual profile. Installing this beta does not erase your systems, talkgroups, settings, or recordings.
+
+The first time you open 1.7.6, TrunkDeck opens the usual profile when no other profile is saved. Until you rename it, the window title is TrunkDeck — Main. That folder already has your systems: `%APPDATA%\TrunkDeck` on Windows, and `~/.trunkdeck` on Linux. The **SYSTEM** box at the top lists them. Pick the one this window should listen to.
+
+If the title is not TrunkDeck — Main, or the **SYSTEM** box shows Example County, this window is a different profile. Close it. Open TrunkDeck again and choose **Main**. Do not click **New profile**. A new profile starts empty, and the first time it opens TrunkDeck adds Example County. It does not load the systems already on this computer. **Save a copy for another window** does copy this window's systems into the new profile.
+
+If the title is TrunkDeck — Main and the **SYSTEM** box is still empty, close TrunkDeck. Each system is a folder that contains `system.properties`, under `%APPDATA%\TrunkDeck\systems` on Windows or `~/.trunkdeck/systems` on Linux. Leave those folders there. Do not click **New profile**.
 
 One profile, when no other window has it open, opens on its own. Open TrunkDeck again, or open it when more than one profile is saved, and **Open a profile** asks which one this window should use. Each row shows the profile name and the dongles it uses, or "already open in another window". **Open** works only for a profile that is free. Double-click a free row to open it. A profile already open in one window cannot be opened in another.
 

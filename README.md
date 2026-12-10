@@ -16,10 +16,18 @@ If TrunkDeck is useful to you, you can support it here: [https://paypal.me/Trunk
 
 ## What's new in 1.7.6 beta
 
+A short video shows the first open, how to open systems already on this computer, and how to run more than one window: [TrunkDeck-how-profiles.mp4](https://github.com/rcummings14/TrunkDeck/releases/download/v1.7.6-beta/TrunkDeck-how-profiles.mp4) on the [1.7.6 beta release](https://github.com/rcummings14/TrunkDeck/releases/tag/v1.7.6-beta).
+
 **Profiles.** This beta is for keeping more than one setup and running them at the same time. Each window is
 its own profile: its own systems, its own settings, and its own dongles. As many windows as you open stay open together, and
 each one uses the sticks you gave it. Thanks to Tim for the idea. TrunkDeck 1.7.5 stays the regular release. Your existing settings stay
 the usual profile. Installing this beta does not erase your systems, talkgroups, settings, or recordings.
+
+The first time you open 1.7.6, TrunkDeck opens the usual profile when no other profile is saved. Until you rename it, the window title is TrunkDeck — Main. That folder already has your systems: `%APPDATA%\TrunkDeck` on Windows, and `~/.trunkdeck` on Linux. The **SYSTEM** box at the top lists them. Pick the one this window should listen to.
+
+If the title is not TrunkDeck — Main, or the **SYSTEM** box shows Example County, this window is a different profile. Close it. Open TrunkDeck again and choose **Main**. Do not click **New profile**. A new profile starts empty, and the first time it opens TrunkDeck adds Example County. It does not load the systems already on this computer. **Save a copy for another window** does copy this window's systems into the new profile.
+
+If the title is TrunkDeck — Main and the **SYSTEM** box is still empty, close TrunkDeck. Each system is a folder that contains `system.properties`, under `%APPDATA%\TrunkDeck\systems` on Windows or `~/.trunkdeck/systems` on Linux. Leave those folders there. Do not click **New profile**.
 
 One profile, when no other window has it open, opens on its own. Open TrunkDeck again, or open it when more
 than one profile is saved, and **Open a profile** asks which one this window should use. Each row shows the
