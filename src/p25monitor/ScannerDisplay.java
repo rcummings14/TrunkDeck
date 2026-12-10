@@ -37,6 +37,8 @@ public class ScannerDisplay extends JComponent {
     public volatile double controlDb = Double.NaN;
     /** Live level from the engine (NaN = not reporting). When set, it wins over {@link #controlDb}. */
     public volatile java.util.function.DoubleSupplier controlSignal;
+    /** Meter colour and why (null: the plain meter colour). */
+    public volatile java.util.function.Supplier<SignalMeter.Status> signalStatus;
     // meters
     final double[] activity = new double[60];      // calls per 2 s bucket, last 2 minutes
     final double[] decode = new double[60];        // control-channel messages per second, last 60 s
@@ -103,8 +105,10 @@ public class ScannerDisplay extends JComponent {
 
     /** Signal-meter geometry (logical pixels). The whole meter, including the number, is {@link #signalW} wide. */
     static final int SIG_BW = 5, SIG_GAP = 2, SIG_BH = 11;
-    /** The meter's lit segments stay this amber, on every display theme. */
+    /** Lit segments without a status stay this amber, on every display theme. */
     public static final Color METER_ON = new Color(0xFF8C1A);
+    /** Green good, yellow weak, red a problem. */
+    static final Color METER_GOOD = new Color(0x2BFF88), METER_WEAK = new Color(0xFFC21A), METER_BAD = new Color(0xFF4D5E);
     static final Color METER_OFF = new Color(0xC48A3A);
     /** Black, or None: the panel draws no coloured rim and no glow. Standard (null) still uses the theme accent. */
     static boolean silentRim(Color border) {
@@ -143,7 +147,20 @@ public class ScannerDisplay extends JComponent {
         Rectangle r = signalTip;
         if (r == null || e == null || !r.contains(e.getPoint())) return null;
         String t = Jargon.tip("Signal");
+        SignalMeter.Status st = status();
+        if (st != null && !st.why().isEmpty()) t = (t == null ? "" : t + " ") + st.why();
         return t == null ? null : Jargon.html(t);
+    }
+
+    SignalMeter.Status status() {
+        var s = signalStatus;
+        try { return s == null ? null : s.get(); } catch (RuntimeException e) { return null; }
+    }
+
+    /** Lit-segment colour for a status: green, yellow, red, or the plain meter colour without one. */
+    static Color meterColor(SignalMeter.Status st) {
+        if (st == null) return METER_ON;
+        return switch (st.health()) { case GOOD -> METER_GOOD; case WEAK -> METER_WEAK; case BAD -> METER_BAD; default -> METER_ON; };
     }
 
     double readSignal() {
@@ -465,7 +482,7 @@ public class ScannerDisplay extends JComponent {
     void paintSignal(Graphics2D g, int x, int y, int barsW, DisplayPalette th) {
         double db = readSignal();
         int lit = SignalMeter.bars(db);
-        Color fill = METER_ON;
+        Color fill = meterColor(status());
         Color number = new Color(0xE7EEF6);
         Color track = METER_OFF;
         int top = y - SIG_BH;
@@ -482,7 +499,7 @@ public class ScannerDisplay extends JComponent {
     static Color signalTrack(Color number) { return mix(Color.BLACK, number, 0.62); }
 
     private void meter(Graphics2D g, int x, int y, int w, int h, String title, String value, Color c, double[] data, double floorMax) {
-        g.setColor(new Color(0x0A1219));
+        g.setColor(Theme.PANEL);   // same card shade as the rest of the page; the outline is the chosen line colour
         g.fill(new RoundRectangle2D.Double(x, y, w, h, 14, 14));
         g.setColor(Theme.LINE);
         g.draw(new RoundRectangle2D.Double(x, y, w, h, 14, 14));
@@ -503,7 +520,7 @@ public class ScannerDisplay extends JComponent {
             float a = 0.35f + 0.65f * i / n;
             g.setColor(new Color(c.getRed(), c.getGreen(), c.getBlue(), (int) (a * 255)));
             if (bh > 0) g.fill(new RoundRectangle2D.Double(gx + i * bw + 0.5, gy + gh - bh, Math.max(1, bw - 1.5), bh, 2, 2));
-            else { g.setColor(new Color(0x16222C)); g.fill(new Rectangle2D.Double(gx + i * bw + 0.5, gy + gh - 1, Math.max(1, bw - 1.5), 1)); }
+            else { g.setColor(Theme.PANEL2); g.fill(new Rectangle2D.Double(gx + i * bw + 0.5, gy + gh - 1, Math.max(1, bw - 1.5), 1)); }
         }
     }
 
@@ -675,7 +692,7 @@ public class ScannerDisplay extends JComponent {
     /** The static layers (same drawing as 1.4.4, in the preset's colours), cached at the screen's pixel scale. */
     java.awt.image.BufferedImage glass(int w, int h, int pad, int lcdW, int lcdH, DisplayPalette th, Color accent, Color bg, double lt, java.awt.geom.AffineTransform tx) {
         double sx = Math.max(1, tx.getScaleX()), sy = Math.max(1, tx.getScaleY());
-        String key = w + "x" + h + "@" + sx + "," + sy + ":" + lcdW + ":" + System.identityHashCode(th) + ":" + accent.getRGB() + ":" + bg.getRGB() + ":" + active + ":" + lt;
+        String key = w + "x" + h + "@" + sx + "," + sy + ":" + lcdW + ":" + System.identityHashCode(th) + ":" + accent.getRGB() + ":" + bg.getRGB() + ":" + Theme.LINE.getRGB() + ":" + active + ":" + lt;
         if (glassImg != null && key.equals(glassKey)) return glassImg;
         java.awt.image.BufferedImage img = new java.awt.image.BufferedImage((int) Math.ceil(w * sx), (int) Math.ceil(h * sy), java.awt.image.BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = img.createGraphics();

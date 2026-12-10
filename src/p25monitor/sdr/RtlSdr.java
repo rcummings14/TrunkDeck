@@ -168,7 +168,30 @@ public final class RtlSdr implements IqSource, IqSource.UsbRestartable {
 
     public RtlSdr(Info info) { this.info = info; this.index = info.index; this.l = lib(); }
 
+    /**
+     * A second rtlsdr_open on an index whose USB thread is still inside librtlsdr crashes the process.
+     * The map is created on first use so a bytecode transplant does not have to rewrite the static initializer.
+     */
+    private static volatile java.util.concurrent.ConcurrentHashMap<Integer, Thread> usbInsideDriver;
+
+    private static java.util.concurrent.ConcurrentHashMap<Integer, Thread> usbInside() {
+        java.util.concurrent.ConcurrentHashMap<Integer, Thread> m = usbInsideDriver;
+        if (m != null) return m;
+        synchronized (RtlSdr.class) {
+            if (usbInsideDriver == null) usbInsideDriver = new java.util.concurrent.ConcurrentHashMap<>();
+            return usbInsideDriver;
+        }
+    }
+
+    /** open and reopen must not take a second handle while that thread is still in the driver. */
+    private void refuseIfUsbBusy() {
+        Thread busy = usbInside().get(index);
+        if (busy != null && busy.isAlive())
+            throw new IllegalStateException("RTL-SDR #" + index + " is still streaming from the last stop, so it was left open. Quit TrunkDeck and start it again.");
+    }
+
     public synchronized void open() throws Exception {
+        refuseIfUsbBusy();
         MemorySegment pp = arena.allocate(ValueLayout.ADDRESS);
         int r = call(l.open, pp, index);
         if (r < 0) throw new IllegalStateException("Could not open RTL-SDR #" + index + " (error " + r + "). " +
@@ -277,6 +300,8 @@ public final class RtlSdr implements IqSource, IqSource.UsbRestartable {
     /** Set while the engine wants samples. Distinct from {@link #run}, which the decoder thread uses. */
     volatile boolean usbWanted;
     volatile int usbGen;
+    /** USB thread already passed to rtlsdr_cancel_async. Cancelling that same read again faults the driver. */
+    Thread usbCancelThread;
     volatile long lastBufferNanos = System.nanoTime();
     volatile String usbRestartReason;
     /** Test stand-in for closing and reopening the native USB read. Null on a real dongle. */
@@ -368,33 +393,57 @@ public final class RtlSdr implements IqSource, IqSource.UsbRestartable {
             watch.lastSampleNanos = System.nanoTime();
             return true;
         }
-        int gen = ++usbGen;
-        Thread old = usbThread;
-        if (l.cancelAsync != null && dev.address() != 0) {
-            try { call(l.cancelAsync, dev); }
+        if (!usbWanted) return true; // stop() owns the dongle
+        Thread old;
+        int gen;
+        synchronized (this) {
+            if (!usbWanted) return true;
+            gen = ++usbGen;
+            old = usbThread;
+        }
+        MemorySegment cancelDev = null;
+        synchronized (this) {
+            if (old != null && old.isAlive() && dev.address() != 0 && l.cancelAsync != null && usbCancelThread != old) {
+                usbCancelThread = old;
+                cancelDev = dev;
+            }
+        }
+        if (cancelDev != null) {
+            try { call(l.cancelAsync, cancelDev); }
             catch (Throwable t) { error = "USB stream restart failed: " + t; p25monitor.DiagLog.event("sdr", "RTL-SDR #" + index + " " + error); return true; }
         }
         if (old != null && old != Thread.currentThread()) {
-            try { old.join(2000); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+            try { old.join(8000); } catch (InterruptedException ignored) {}
             if (old.isAlive()) {
+                error = "USB stream stopped and could not be restarted";
+                watch.gaveUpAt = System.nanoTime();
+                p25monitor.DiagLog.event("sdr", "RTL-SDR #" + index + " " + error + " (the USB thread did not stop)");
+                guard.events.add("RTL-SDR #" + index + " " + error);
+                return true; // still inside the driver: do not reset, reopen, or start another read
+            }
+        }
+        synchronized (this) {
+            if (!usbWanted) return true;
+            Thread still = usbThread;
+            if (still != null && still != Thread.currentThread() && still.isAlive()) {
                 error = "USB stream stopped and could not be restarted";
                 watch.gaveUpAt = System.nanoTime();
                 p25monitor.DiagLog.event("sdr", "RTL-SDR #" + index + " " + error + " (the USB thread did not stop)");
                 guard.events.add("RTL-SDR #" + index + " " + error);
                 return true;
             }
+            try {
+                if (reopen) reopenDevice();
+                else if (dev.address() != 0) call(l.reset, dev);
+            } catch (Throwable t) {
+                error = "USB stream restart failed: " + (t.getMessage() != null ? t.getMessage() : t.toString());
+                p25monitor.DiagLog.event("sdr", "RTL-SDR #" + index + " " + error);
+                return true;
+            }
+            error = null;
+            watch.lastSampleNanos = System.nanoTime();
+            launchUsb(gen);
         }
-        try {
-            if (reopen) reopenDevice();
-            else if (dev.address() != 0) call(l.reset, dev);
-        } catch (Throwable t) {
-            error = "USB stream restart failed: " + (t.getMessage() != null ? t.getMessage() : t.toString());
-            p25monitor.DiagLog.event("sdr", "RTL-SDR #" + index + " " + error);
-            return true;
-        }
-        error = null;
-        watch.lastSampleNanos = System.nanoTime();
-        launchUsb(gen);
         return true;
     }
 
@@ -404,6 +453,7 @@ public final class RtlSdr implements IqSource, IqSource.UsbRestartable {
      * The USB thread has already ended. Found again by serial number when it is unique, in case Windows renumbered it.
      */
     synchronized void reopenDevice() throws Exception {
+        refuseIfUsbBusy();
         if (dev.address() != 0) { try { call(l.close, dev); } catch (Throwable ignored) {} dev = MemorySegment.NULL; }
         int at = index;
         if (!info.key().startsWith("idx"))
@@ -440,8 +490,14 @@ public final class RtlSdr implements IqSource, IqSource.UsbRestartable {
         Thread t = new Thread(() -> usbLoop(gen), "rtl-usb-" + index + (gen > 1 ? "-r" + (gen - 1) : ""));
         t.setDaemon(true);
         t.setPriority(Thread.MAX_PRIORITY);
-        usbThread = t;
-        t.start();
+        synchronized (this) {
+            // Publish the thread before it runs. start() stays inside the lock so stop() cannot
+            // close the dongle between the publish and the thread entering the driver.
+            if (!usbWanted || usbGen != gen) return;
+            usbThread = t;
+            usbInside().put(index, t);
+            t.start();
+        }
     }
 
     static final byte[] END = new byte[0];
@@ -473,47 +529,69 @@ public final class RtlSdr implements IqSource, IqSource.UsbRestartable {
 
     /** USB side: as little work as possible, never blocks. An ended read does not stop the decoder thread. */
     void usbLoop(int gen) {
+        Thread self = Thread.currentThread();
+        usbInside().put(index, self);
         try {
-            call(l.reset, dev);
-            if (l.readAsync != null && !Boolean.getBoolean("trunkdeck.rtlSync")) {
-                usbMode = "async " + USB_BUFS + " x " + BUF_LEN / 1024 + " KB";
-                MethodHandle cb = java.lang.invoke.MethodHandles.lookup().bind(this, "onUsb",
-                        java.lang.invoke.MethodType.methodType(void.class, MemorySegment.class, int.class, MemorySegment.class));
-                MemorySegment stub = Linker.nativeLinker().upcallStub(cb, FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.ADDRESS), arena);
-                int r = (int) l.readAsync.invoke(dev, stub, MemorySegment.NULL, USB_BUFS, BUF_LEN);
-                if (usbGen == gen && usbWanted) {
-                    error = r < 0 ? "USB streaming failed (" + r + ") - dongle unplugged?" : "USB stream ended (" + r + ")";
-                    p25monitor.DiagLog.event("sdr", "RTL-SDR #" + index + " " + error);
-                }
-            } else {   // fallback (very old librtlsdr): a reader thread that only copies; still far better than decoding in between
-                usbMode = "sync reader thread";
-                try (Arena a = Arena.ofConfined()) {
-                    MemorySegment buf = a.allocate(BUF_LEN, 512), nread = a.allocate(ValueLayout.JAVA_INT);
-                    while (run && usbGen == gen) {
-                        int r = (int) l.readSync.invoke(dev, buf, BUF_LEN, nread);
-                        if (r < 0) {
-                            if (usbGen == gen && usbWanted) {
-                                error = "USB read failed (" + r + ") - dongle unplugged?";
-                                p25monitor.DiagLog.event("sdr", "RTL-SDR #" + index + " " + error);
+            MemorySegment d;
+            synchronized (this) {
+                // stop() may have bumped the generation before this thread reached the driver.
+                if (usbGen != gen || !usbWanted || dev.address() == 0) return;
+                d = dev;
+            }
+            try {
+                call(l.reset, d);
+                if (l.readAsync != null && !Boolean.getBoolean("trunkdeck.rtlSync")) {
+                    usbMode = "async " + USB_BUFS + " x " + BUF_LEN / 1024 + " KB";
+                    MethodHandle cb = java.lang.invoke.MethodHandles.lookup().bind(this, "onUsb",
+                            java.lang.invoke.MethodType.methodType(void.class, MemorySegment.class, int.class, MemorySegment.class));
+                    MemorySegment stub = Linker.nativeLinker().upcallStub(cb, FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.ADDRESS), arena);
+                    int r = (int) l.readAsync.invoke(d, stub, MemorySegment.NULL, USB_BUFS, BUF_LEN);
+                    if (usbGen == gen && usbWanted) {
+                        error = r < 0 ? "USB streaming failed (" + r + ") - dongle unplugged?" : "USB stream ended (" + r + ")";
+                        p25monitor.DiagLog.event("sdr", "RTL-SDR #" + index + " " + error);
+                    }
+                } else {   // fallback (very old librtlsdr): a reader thread that only copies; still far better than decoding in between
+                    usbMode = "sync reader thread";
+                    try (Arena a = Arena.ofConfined()) {
+                        MemorySegment buf = a.allocate(BUF_LEN, 512), nread = a.allocate(ValueLayout.JAVA_INT);
+                        while (run && usbGen == gen && usbWanted) {
+                            int r = (int) l.readSync.invoke(d, buf, BUF_LEN, nread);
+                            if (r < 0) {
+                                if (usbGen == gen && usbWanted) {
+                                    error = "USB read failed (" + r + ") - dongle unplugged?";
+                                    p25monitor.DiagLog.event("sdr", "RTL-SDR #" + index + " " + error);
+                                }
+                                break;
                             }
-                            break;
+                            accept(buf, nread.get(ValueLayout.JAVA_INT, 0));
                         }
-                        accept(buf, nread.get(ValueLayout.JAVA_INT, 0));
                     }
                 }
+            } catch (Throwable t) {
+                if (usbGen == gen && usbWanted) {
+                    error = t.toString();
+                    p25monitor.DiagLog.event("sdr", "RTL-SDR #" + index + " USB read failed: " + error);
+                }
             }
-        } catch (Throwable t) {
-            if (usbGen == gen && usbWanted) {
-                error = t.toString();
-                p25monitor.DiagLog.event("sdr", "RTL-SDR #" + index + " USB read failed: " + error);
+        } finally {
+            // read_async has returned, so this thread is outside the driver. If stop() gave up waiting,
+            // close here. A newer read (usbThread != self) still owns the dongle.
+            synchronized (this) {
+                if (!usbWanted && usbThread == self && dev.address() != 0) {
+                    try { call(l.close, dev); } catch (Throwable ignored) {}
+                    dev = MemorySegment.NULL;
+                    usbThread = null;
+                }
             }
+            usbInside().remove(index, self);
         }
     }
 
     /** librtlsdr callback (on the USB thread). Must never throw: an exception in a native callback ends the JVM. */
     void onUsb(MemorySegment buf, int len, MemorySegment ctx) {
         try {
-            if (!run) { if (l.cancelAsync != null) call(l.cancelAsync, dev); return; }
+            // stop() and restartUsb() cancel the read. Cancelling again from this callback races that close.
+            if (!run) return;
             accept(buf.reinterpret(len), len);
         } catch (Throwable ignored) {}
     }
@@ -582,17 +660,48 @@ public final class RtlSdr implements IqSource, IqSource.UsbRestartable {
     }
 
     @Override public void stop() {
-        usbWanted = false;
-        watch.wanted = false;
-        usbGen++;
-        p25monitor.DiagLog.event("sdr", "RTL-SDR #" + index + " stream stopped");
-        run = false;
-        if (l.cancelAsync != null && dev.address() != 0 && usbThread != null) call(l.cancelAsync, dev);
-        if (usbThread != null) try { usbThread.join(2000); } catch (InterruptedException ignored) {}
-        filled.offer(END);
-        if (thread != null) try { thread.join(1500); } catch (InterruptedException ignored) {}
+        Thread usb;
+        Thread work;
         synchronized (this) {
-            if (dev.address() != 0) { call(l.close, dev); dev = MemorySegment.NULL; }
+            boolean first = usbWanted || run;
+            usbWanted = false;
+            watch.wanted = false;
+            if (first) usbGen++; // a second stop() must not cancel the same read again
+            run = false;
+            usb = usbThread;
+            work = thread;
+        }
+        p25monitor.DiagLog.event("sdr", "RTL-SDR #" + index + " stream stopped");
+        // The lock is not held across cancel or join: the USB thread must be able to leave usbLoop.
+        MemorySegment cancelDev = null;
+        synchronized (this) {
+            if (usb != null && usb.isAlive() && dev.address() != 0 && l.cancelAsync != null && usbCancelThread != usb) {
+                usbCancelThread = usb;
+                cancelDev = dev;
+            }
+        }
+        if (cancelDev != null) {
+            try { call(l.cancelAsync, cancelDev); } catch (Throwable ignored) {}
+        }
+        if (usb != null && usb != Thread.currentThread()) {
+            try { usb.join(8000); } catch (InterruptedException ignored) {}
+        }
+        filled.offer(END);
+        if (work != null && work != Thread.currentThread()) {
+            try { work.join(1500); } catch (InterruptedException ignored) {}
+        }
+        synchronized (this) {
+            if (usb != null && usb.isAlive()) {
+                // Timeout must not call rtlsdr_close. The thread closes the dongle in usbLoop once it leaves the driver.
+                error = "USB stream is still inside the driver; the dongle was left open";
+                p25monitor.DiagLog.event("sdr", "RTL-SDR #" + index + " " + error);
+                return;
+            }
+            if (dev.address() != 0) {
+                try { call(l.close, dev); } catch (Throwable ignored) {}
+                dev = MemorySegment.NULL;
+            }
+            if (usbThread == usb) usbThread = null;
         }
     }
 }

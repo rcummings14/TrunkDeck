@@ -4,6 +4,7 @@ import javax.swing.*;
 import javax.swing.border.*;
 import java.awt.*;
 import java.awt.event.*;
+import java.io.IOException;
 import java.nio.file.*;
 import java.util.*;
 import java.util.List;
@@ -57,6 +58,8 @@ public class MainFrame extends JFrame {
     final Tray.Host host = trayHost();
     /** The process exit at the end of quit(); tests replace it. */
     static java.util.function.IntConsumer exitHook = System::exit;
+    /** Profile name in the header. Click it to rename this window or save a copy. */
+    JLabel brandTitle;
     /** Launch auto-start countdown. Null when it is not running. */
     javax.swing.Timer autoStartTimer;
     int autoStartLeft;
@@ -90,6 +93,7 @@ public class MainFrame extends JFrame {
         };
         display.litState = () -> System.currentTimeMillis() < demoUntil ? -1 : nativeEngine.isRunning() ? nativeEngine.displayState() : 0;
         display.controlSignal = () -> nativeEngine.isRunning() ? nativeEngine.controlSignalDb() : Double.NaN;
+        display.signalStatus = () -> nativeEngine.isRunning() ? nativeEngine.controlSignalStatus() : null;
         display.channelLine = () -> {
             RadioSystem s = app.current;
             if (s == null || !s.conventional() || !nativeEngine.isRunning()) return null;
@@ -227,14 +231,21 @@ public class MainFrame extends JFrame {
         bar.setBackground(Theme.BG);
         bar.setBorder(new EmptyBorder(12, 16, 12, 16));
         JLabel logo = new JLabel(new ImageIcon(Theme.logo(40)));
-        JLabel title = new JLabel("<html><span style='font-size:17px;font-weight:bold;color:#DCE6F0'>TRUNK<span style='color:#00E5FF'>DECK</span></span><br>" +
-                "<span style='color:#7D8FA3;font-size:10px'>P25 TRUNKING MONITOR</span></html>");
+        brandTitle = new JLabel();
+        brandTitle.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        brandTitle.addMouseListener(new MouseAdapter() {
+            public void mousePressed(MouseEvent e) {
+                if (SwingUtilities.isLeftMouseButton(e)) profileMenu().show(brandTitle, e.getX(), e.getY());
+            }
+            public void mouseReleased(MouseEvent e) {
+                if (e.isPopupTrigger() && !SwingUtilities.isLeftMouseButton(e)) profileMenu().show(brandTitle, e.getX(), e.getY());
+            }
+        });
+        applyProfileTitle();
         JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
         left.setOpaque(false);
         left.add(logo);
-        Dimension tp = title.getPreferredSize();
-        title.setPreferredSize(new Dimension(tp.width + Layouts.s(14), tp.height));   // HTML labels measure a little short
-        left.add(title);
+        left.add(brandTitle);
         left.add(Box.createHorizontalStrut(8));
         left.add(viewSwitch());
         // 1.5.0: Display only - the window shrinks to the big display (Ctrl+D; double-click the display to come back)
@@ -698,6 +709,73 @@ public class MainFrame extends JFrame {
         display.onCall(e, t);
     }
 
+    void applyProfileTitle() {
+        if (brandTitle == null) return;
+        String name = app.profileLabel();
+        setTitle(App.NAME + " \u2014 " + name);
+        brandTitle.setText("<html><span style='font-size:17px;font-weight:bold;color:#DCE6F0'>TRUNK<span style='color:#00E5FF'>DECK</span></span><br>"
+                + "<span style='color:#7D8FA3;font-size:10px'>PROFILE \u00b7 " + MonitorPage.esc(name) + "</span></html>");
+        brandTitle.setToolTipText("Click to rename this profile or save a copy for another window.");
+        brandTitle.setPreferredSize(null);
+        Dimension tp = brandTitle.getPreferredSize();
+        brandTitle.setPreferredSize(new Dimension(tp.width + Layouts.s(14), tp.height));   // HTML labels measure a little short
+        if (brandTitle.getParent() != null) brandTitle.getParent().revalidate();
+    }
+
+    JPopupMenu profileMenu() {
+        JPopupMenu menu = new JPopupMenu();
+        menu.add("Rename this profile").addActionListener(e -> renameProfile());
+        menu.add("Save a copy for another window").addActionListener(e -> saveProfileCopy());
+        return menu;
+    }
+
+    void renameProfile() {
+        String name = askProfileName("Rename this profile", "New name for this profile.", app.profileLabel(), app.profile);
+        if (name == null) return;
+        app.settings.setProperty(Profiles.NAME_KEY, name);
+        app.saveSettings();
+        applyProfileTitle();
+        if (help != null) help.showProfile();
+        toast("Profile renamed to " + name + ".");
+    }
+
+    void saveProfileCopy() {
+        Path library = Profiles.libraryOf(app.profile);
+        String name = askProfileName("Save a copy for another window",
+                "Name for the copy. Open TrunkDeck again and pick it.", "", null);
+        if (name == null) return;
+        java.util.Map<String, String> roles = ProfilePicker.askDongles(this, library, app.profile);
+        if (roles == null) return;
+        try {
+            app.saveSettings();
+            Path dir = Profiles.duplicate(library, app.profile, name);
+            if (!roles.isEmpty()) Profiles.setTunerRoles(dir, roles);
+            toast("Saved profile " + name + ". Open TrunkDeck again and pick it.");
+        } catch (IOException | IllegalArgumentException ex) {
+            toast(ex.getMessage() == null ? "Could not save that copy." : ex.getMessage());
+        }
+    }
+
+    /** self is this profile when renaming, so the current name is allowed. A copy passes null. */
+    String askProfileName(String title, String message, String initial, Path self) {
+        String prompt = message;
+        String seed = initial == null ? "" : initial;
+        Path library = Profiles.libraryOf(app.profile);
+        while (true) {
+            Object value = JOptionPane.showInputDialog(this, prompt, title, JOptionPane.PLAIN_MESSAGE, null, null, seed);
+            if (value == null) return null;
+            String typed = String.valueOf(value);
+            try { return Profiles.checkName(library, self, typed); }
+            catch (IllegalArgumentException ex) {
+                prompt = ex.getMessage() == null ? message : ex.getMessage();
+                seed = typed;
+            } catch (IOException ex) {
+                toast(ex.getMessage() == null ? "Could not check that name." : ex.getMessage());
+                return null;
+            }
+        }
+    }
+
     void toast(String msg) { footer.setText(msg); }
 
     void quit() {
@@ -709,6 +787,7 @@ public class MainFrame extends JFrame {
         AudioPlayer.stop();
         if (displayOnly != null) displayOnly.remember();
         app.saveSettings();
+        app.releaseProfile();
         tray.dispose();
         dispose();
         exitHook.accept(0);

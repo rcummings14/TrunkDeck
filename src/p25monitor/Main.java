@@ -4,6 +4,7 @@ import javax.swing.*;
 import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.File;
+import java.io.IOException;
 import java.nio.file.*;
 import java.util.*;
 import java.util.List;
@@ -20,9 +21,46 @@ public class Main {
         }
         System.setProperty("flatlaf.uiScale.allowScaleDown", "true");
         System.setProperty("awt.useSystemAAFontSettings", "on");
-        App app = new App(home);
+        boolean screenshot = args.length > 1 && args[0].equals("--screenshot");
+        Path profileDir;
+        Profiles.Held hold;
+        String override = System.getProperty("trunkdeck.profile");
+        if (override != null || screenshot) {
+            Path dir = override != null ? Paths.get(override) : App.defaultLibrary();
+            Profiles.Held locked = null;
+            IOException lockError = null;
+            try { locked = Profiles.tryLock(dir); }
+            catch (IOException ex) { lockError = ex; }
+            if (locked == null) {
+                final String msg = lockError == null
+                    ? "That profile is already open in another TrunkDeck window."
+                    : "Could not open that profile.\n" + lockError.getMessage();
+                SwingUtilities.invokeAndWait(() -> {
+                    Theme.install();
+                    JOptionPane.showMessageDialog(null, msg, App.NAME, JOptionPane.WARNING_MESSAGE);
+                });
+                System.exit(0);
+                return;
+            }
+            profileDir = dir;
+            hold = locked;
+        } else {
+            ProfilePicker.Choice[] chosen = new ProfilePicker.Choice[1];
+            SwingUtilities.invokeAndWait(() -> {
+                Theme.install();
+                chosen[0] = ProfilePicker.choose(App.startupLibrary());
+            });
+            if (chosen[0] == null) { System.exit(0); return; }
+            profileDir = chosen[0].dir;
+            hold = chosen[0].hold;
+        }
+        App app = new App(home, profileDir);
+        synchronized (app) { app.profileHold = hold; }
+        Runtime.getRuntime().addShutdownHook(new Thread(app::releaseProfile, "trunkdeck-profile"));
         app.load();
         SwingUtilities.invokeLater(() -> {
+            Theme.setBackground(Theme.Background.of(app.settings.getProperty("ui.background", "MIDNIGHT")), MonitorPage.hex(app.settings.getProperty("ui.backgroundColor", "")));
+            Theme.setLineColor(MonitorPage.hex(app.settings.getProperty("ui.lineColor", "")));
             Theme.install();
             MainFrame f = new MainFrame(app);
             f.setVisible(true);

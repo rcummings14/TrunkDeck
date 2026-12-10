@@ -102,7 +102,7 @@ public class TalkgroupPage extends JPanel {
         table.setShowVerticalLines(false);
         table.setDefaultRenderer(Object.class, new Renderer());
         table.setDefaultRenderer(Integer.class, new Renderer());
-        int[] w = {34, 50, 38, 70, 60, 220, 46, 250, 130, 170, 56, 130, 50, 80, 120};
+        int[] w = {34, 50, 38, 108, 60, 220, 46, 250, 130, 170, 56, 130, 50, 80, 120};
         for (int i = 0; i < w.length; i++) {
             TableColumn c = new TableColumn(i, w[i]);
             c.setHeaderValue(model.getColumnName(i));
@@ -113,6 +113,7 @@ public class TalkgroupPage extends JPanel {
         JComboBox<String> colorChoices = new JComboBox<>(TalkgroupColors.names());
         TableColumn colorCol = columnsById.get(14);
         colorCol.setCellEditor(new DefaultCellEditor(colorChoices));
+        columnsById.get(3).setCellEditor(new RangeEditor());
         table.addMouseListener(new MouseAdapter() {
             public void mouseClicked(MouseEvent e) {
                 int col = table.columnAtPoint(e.getPoint());
@@ -233,7 +234,12 @@ public class TalkgroupPage extends JPanel {
                 if (heardOnly.isSelected() && t.lastHeard == 0) return false;
                 if (cat != null && !cat.equalsIgnoreCase(t.category)) return false;
                 if (q.isEmpty()) return true;
-                return (t.decimal + " " + t.hex() + " " + t.alphaTag + " " + t.description + " " + t.tag + " " + t.category + " " + t.mode).toLowerCase().contains(q);
+                String hay = (t.idText() + " " + t.hex() + (t.isRange() ? " " + Integer.toHexString(t.rangeEnd) : "")
+                        + " " + t.alphaTag + " " + t.description + " " + t.tag + " " + t.category + " " + t.mode).toLowerCase();
+                if (hay.contains(q)) return true;
+                if (t.isRange()) try { if (q.chars().allMatch(Character::isDigit) && t.covers(Integer.parseInt(q))) return true; }
+                catch (NumberFormatException ignored) {}
+                return false;
             }
         });
         count.setText(table.getRowCount() + " of " + model.getRowCount() + " shown");
@@ -306,18 +312,22 @@ public class TalkgroupPage extends JPanel {
 
     void addOne() {
         if (sys == null) return;
-        String v = JOptionPane.showInputDialog(f, "Talkgroup number (decimal):");
+        boolean dmr = sys.dmr();
+        String v = JOptionPane.showInputDialog(f, dmr ? "Talkgroup number, or a range such as 100-199:" : "Talkgroup number (decimal):");
         if (v == null || v.isBlank()) return;
-        try {
-            int n = Integer.parseInt(v.trim());
-            if (sys.find(n) != null) { f.toast("TG " + n + " is already in the list."); return; }
-            Talkgroup t = new Talkgroup(); t.decimal = n;
-            String name = JOptionPane.showInputDialog(f, "Alpha tag (name) for TG " + n + ":");
-            if (name != null) t.alphaTag = name.trim();
-            sys.talkgroups.add(t);
-            sys.talkgroups.sort(Comparator.comparingInt(x -> x.decimal));
-            reload(); f.talkgroupsEdited();
-        } catch (NumberFormatException ex) { f.toast("That is not a number."); }
+        if (!dmr && Talkgroup.looksLikeRange(v)) { f.toast("A range is only for a DMR system."); return; }
+        int[] span;
+        try { span = Talkgroup.parseSpan(v); }
+        catch (IllegalArgumentException ex) { f.toast(dmr ? ex.getMessage() : "That is not a number."); return; }
+        if (sys.exact(span[0]) != null) { f.toast("TG " + span[0] + " is already in the list."); return; }
+        Talkgroup t = new Talkgroup();
+        t.decimal = span[0];
+        t.rangeEnd = dmr ? span[1] : 0;
+        String name = JOptionPane.showInputDialog(f, "Alpha tag (name) for TG " + t.idText() + ":");
+        if (name != null) t.alphaTag = name.trim();
+        sys.talkgroups.add(t);
+        sys.talkgroups.sort(Comparator.comparingInt(x -> x.decimal));
+        reload(); f.talkgroupsEdited();
     }
 
     void deleteSelected() {
@@ -358,7 +368,7 @@ public class TalkgroupPage extends JPanel {
         public int getColumnCount() { return cols.length + (streamCols == null ? 0 : streamCols.size()); }
         public String getColumnName(int c) { return c < BASE ? cols[c] : streamCols.get(c - BASE); }
         public Class<?> getColumnClass(int c) { return c <= 2 || c >= BASE ? Boolean.class : (c == 3 || c == 10 || c == 12) ? Integer.class : String.class; }
-        public boolean isCellEditable(int r, int c) { return c <= 2 || (c >= 5 && c <= 10) || c == 14 || c >= BASE; }
+        public boolean isCellEditable(int r, int c) { return c <= 2 || (c == 3 && sys != null && sys.dmr()) || (c >= 5 && c <= 10) || c == 14 || c >= BASE; }
         public Object getValueAt(int r, int c) {
             Talkgroup t = rows().get(r);
             if (c >= BASE) return t.streams.contains(streamCols.get(c - BASE));
@@ -390,6 +400,24 @@ public class TalkgroupPage extends JPanel {
             }
             switch (c) {
                 case 0: t.favorite = (Boolean) v; break;
+                case 3: {
+                    int[] span;
+                    try { span = Talkgroup.parseSpan(String.valueOf(v)); }
+                    catch (IllegalArgumentException ex) { f.toast(ex.getMessage()); return; }
+                    if (span[0] != t.decimal) {
+                        Talkgroup other = sys == null ? null : sys.exact(span[0]);
+                        if (other != null && other != t) { f.toast("TG " + span[0] + " is already in the list."); return; }
+                    }
+                    boolean moved = span[0] != t.decimal;
+                    t.decimal = span[0];
+                    t.rangeEnd = span[1];
+                    if (moved) {
+                        rows().sort(Comparator.comparingInt(x -> x.decimal));
+                        SwingUtilities.invokeLater(this::fireTableDataChanged);
+                    } else fireTableRowsUpdated(r, r);
+                    f.talkgroupsEdited();
+                    return;
+                }
                 case 1: t.muted = (Boolean) v; break;
                 case 2: t.record = (Boolean) v; break;
                 case 5: t.alphaTag = String.valueOf(v).trim(); break;
@@ -413,6 +441,8 @@ public class TalkgroupPage extends JPanel {
             super.getTableCellRendererComponent(tb, v, sel, false, r, c);
             int mr = tb.convertRowIndexToModel(r), mc = tb.convertColumnIndexToModel(c);
             Talkgroup t = model.rows().get(mr);
+            if (t.isRange() && mc == 3) setText(t.decimal + "\u2013" + t.rangeEnd);
+            else if (t.isRange() && mc == 4) setText(t.hex() + "\u2013" + Integer.toHexString(t.rangeEnd).toUpperCase());
             if (mc == 14) swatch = TalkgroupColors.parse(t.color);
             setBorder(new EmptyBorder(0, swatch == null ? 8 : 24, 0, 8));
             setHorizontalAlignment(mc == 3 || mc == 10 || mc == 12 ? RIGHT : LEFT);
@@ -427,6 +457,7 @@ public class TalkgroupPage extends JPanel {
             }
             if (mc == 6 && t.isEncrypted()) setToolTipText("Encrypted - scanner software cannot play encrypted audio");
             else if (mc == 14) setToolTipText("Colour of this talkgroup's name and number while it is on the air. Default keeps the display theme.");
+            else if (t.isRange() && (mc == 3 || mc == 4)) setToolTipText("DMR IDs " + t.decimal + " through " + t.rangeEnd + ". One ID in the list still wins.");
             else setToolTipText(null);
             return this;
         }
@@ -439,6 +470,15 @@ public class TalkgroupPage extends JPanel {
             int s = 10, y = Math.max(0, (getHeight() - s) / 2);
             g2.fillRoundRect(8, y, s, s, 3, 3);
             g2.dispose();
+        }
+    }
+
+    /** Decimal column on a DMR system: shows {@code 100} or {@code 100-199}, not the raw start number. */
+    class RangeEditor extends DefaultCellEditor {
+        RangeEditor() { super(new JTextField()); }
+        @Override public Component getTableCellEditorComponent(JTable tb, Object v, boolean sel, int r, int c) {
+            Talkgroup t = model.rows().get(tb.convertRowIndexToModel(r));
+            return super.getTableCellEditorComponent(tb, t == null ? "" : t.idText(), sel, r, c);
         }
     }
 }

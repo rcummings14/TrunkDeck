@@ -21,6 +21,8 @@ public final class LibUsb {
     public static final long T_DEV_HANDLE = 0, T_FLAGS = 8, T_ENDPOINT = 9, T_TYPE = 10, T_TIMEOUT = 12, T_STATUS = 16, T_LENGTH = 20,
             T_ACTUAL_LENGTH = 24, T_CALLBACK = 32, T_USER_DATA = 40, T_BUFFER = 48, T_NUM_ISO = 56, T_SIZE = 64;
     public static final int TRANSFER_TYPE_BULK = 2;
+    /** Held across every libusb_get_device_list on this DLL. Two at once crash on Windows (libusb's WinUSB backend). */
+    public static final Object DEVICE_LIST = new Object();
 
     final MethodHandle init, exit, getDeviceList, freeDeviceList, getDeviceDescriptor, open, close, getStringDescriptorAscii,
             kernelDriverActive, detachKernelDriver, setConfiguration, claimInterface, releaseInterface, controlTransfer, clearHalt,

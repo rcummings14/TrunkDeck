@@ -10,9 +10,9 @@ public final class TalkgroupCsv {
     private TalkgroupCsv() {}
 
     public static final String[] HEADER = {"Decimal", "Hex", "Alpha Tag", "Mode", "Description", "Tag", "Category",
-            "Favorite", "Mute", "Record", "Priority", "Streams", "Color"};
+            "Favorite", "Mute", "Record", "Priority", "Streams", "Color", "To"};
 
-    enum Col { DECIMAL, HEX, ALPHA, MODE, DESC, TAG, CATEGORY, FAVORITE, MUTE, RECORD, PRIORITY, STREAMS, COLOR }
+    enum Col { DECIMAL, HEX, ALPHA, MODE, DESC, TAG, CATEGORY, FAVORITE, MUTE, RECORD, PRIORITY, STREAMS, COLOR, TO }
 
     private static final Map<String, Col> NAMES = new HashMap<>();
     static {
@@ -30,6 +30,7 @@ public final class TalkgroupCsv {
         for (String n : new String[]{"priority", "prio", "pri"}) NAMES.put(n, Col.PRIORITY);
         for (String n : new String[]{"streams", "stream", "feeds", "broadcast", "broadcastchannels"}) NAMES.put(n, Col.STREAMS);
         for (String n : new String[]{"color", "colour", "livecolor", "highlight"}) NAMES.put(n, Col.COLOR);
+        for (String n : new String[]{"to", "rangeend", "rangeto", "through", "endid", "tgto", "decimalto", "toid"}) NAMES.put(n, Col.TO);
     }
 
     static String norm(String h) { return h == null ? "" : h.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", ""); }
@@ -101,6 +102,18 @@ public final class TalkgroupCsv {
                 if (!p.isEmpty()) t.priority = Math.max(1, Math.min(100, Integer.parseInt(p)));
                 for (String st : get(row, map, Col.STREAMS).split("[;|]")) if (!st.isBlank()) t.streams.add(st.trim());
                 t.color = TalkgroupColors.store(get(row, map, Col.COLOR));
+                String to = get(row, map, Col.TO);
+                if (!to.isBlank()) {
+                    String digits = to.replaceAll("[^0-9]", "");
+                    try {
+                        if (digits.isEmpty()) throw new NumberFormatException();
+                        int end = Integer.parseInt(digits);
+                        if (end > t.decimal && end <= 0xFFFFFF) t.rangeEnd = end;
+                        else if (end != t.decimal) r.warnings.add("Row " + (i + 1) + ": range end " + to.trim() + " is not after " + t.decimal + ", kept as one ID.");
+                    } catch (NumberFormatException ex) {
+                        r.warnings.add("Row " + (i + 1) + ": could not read the range end, kept as one ID.");
+                    }
+                }
                 if (!seen.add(t.decimal)) { r.warnings.add("Row " + (i + 1) + ": duplicate talkgroup " + t.decimal + ", skipped."); continue; }
                 r.talkgroups.add(t);
             } catch (NumberFormatException ex) {
@@ -129,7 +142,7 @@ public final class TalkgroupCsv {
         for (Talkgroup t : tgs)
             sb.append(Csv.line(String.valueOf(t.decimal), t.hex(), t.alphaTag, t.mode, t.description, t.tag, t.category,
                     t.favorite ? "Yes" : "", t.muted ? "Yes" : "", t.record ? "Yes" : "", String.valueOf(t.priority), String.join(";", t.streams),
-                    t.color == null ? "" : t.color)).append("\r\n");
+                    t.color == null ? "" : t.color, t.isRange() ? String.valueOf(t.rangeEnd) : "")).append("\r\n");
         return sb.toString();
     }
 

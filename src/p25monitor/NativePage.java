@@ -342,7 +342,12 @@ public class NativePage extends JPanel {
         add(main, BorderLayout.CENTER);
 
         rescan();
-        new javax.swing.Timer(700, e -> { if (isShowing()) refresh(); }).start();
+        // Rescan when another window opens or closes a receiver. The tick only reads claim files.
+        new javax.swing.Timer(700, e -> {
+            if (!isShowing()) return;
+            if (!heldSnapshot().equals(heldSeen)) rescan();
+            else refresh();
+        }).start();
     }
 
     Layouts.Adaptive lower;
@@ -362,8 +367,40 @@ public class NativePage extends JPanel {
         if (extra != null) p.add(extra, g);
     }
 
+    /** Last open-tuner claim snapshot. The page rescans only when this changes. */
+    private String heldSeen = "";
+
+    /** Claim files only, so the tuner list can refresh without asking the driver. */
+    private String heldSnapshot() {
+        try {
+            if (f == null || f.app == null || f.app.profile == null) return "";
+            Path lib = Profiles.libraryOf(f.app.profile);
+            Path self = f.app.profile;
+            StringBuilder b = new StringBuilder();
+            for (Map.Entry<String, String> e : Profiles.tunersOpenElsewhere(lib, self).entrySet())
+                b.append(e.getKey()).append('=').append(e.getValue()).append('\n');
+            b.append('|');
+            for (Map.Entry<Integer, String> e : Profiles.rtlClaimsByIndex(lib, self).entrySet())
+                b.append(e.getKey()).append('=').append(e.getValue()).append('\n');
+            return b.toString();
+        } catch (RuntimeException ex) {
+            return "";
+        }
+    }
+
+    /** Keys another open window has actually opened. This window's own list is left out. */
+    Map<String, String> tunersHeldElsewhere() {
+        try {
+            if (f == null || f.app == null || f.app.profile == null) return new LinkedHashMap<>();
+            return Profiles.tunersOpenElsewhere(Profiles.libraryOf(f.app.profile), f.app.profile);
+        } catch (RuntimeException ex) {
+            return new LinkedHashMap<>();
+        }
+    }
+
     // ---------------------------------------------------------------- tuners
     void rescan() {
+        heldSeen = heldSnapshot();
         tunerRows.removeAll();
         GridBagConstraints g = new GridBagConstraints();
         g.insets = new Insets(3, 2, 3, 6); g.anchor = GridBagConstraints.WEST; g.fill = GridBagConstraints.HORIZONTAL;
@@ -378,6 +415,7 @@ public class NativePage extends JPanel {
         List<RtlSdr.Info> list = new ArrayList<>();
         String err = null;
         boolean busy = f.nativeEngine.isRunning() && f.nativeEngine.mode() == NativeEngine.Mode.RTL;
+        Map<String, String> held = tunersHeldElsewhere();
         try { list = RtlSdr.list(); } catch (Throwable t) { err = t.getMessage(); }
         if (list.isEmpty() && Boolean.getBoolean("trunkdeck.screenshotTuners")) { // documentation screenshots only (no USB on the build machine)
             for (int i = 0; i < 2; i++) { RtlSdr.Info d = new RtlSdr.Info(); d.index = i; d.manufacturer = "RTLSDRBlog"; d.product = "Blog V4"; d.serial = "0000000" + (i + 1); d.name = "Generic RTL2832U OEM"; list.add(d); }
@@ -404,8 +442,22 @@ public class NativePage extends JPanel {
                     }
                 }
             }
-            int y = 1;
+            // A dongle another process has open also comes back with a blank serial. The claim recorded its index.
+            if (f.app != null && f.app.profile != null)
+                Profiles.restoreClaimedRtlSerials(list, Profiles.libraryOf(f.app.profile), f.app.profile);
+            List<RtlSdr.Info> shown = new ArrayList<>();
+            List<String> heldNotes = new ArrayList<>();
             for (RtlSdr.Info d : list) {
+                String who = d.key() == null ? null : held.get(d.key());
+                if (who != null) heldNotes.add(d.label() + " is in use by " + who + ".");
+                else shown.add(d);
+            }
+            int y = 1;
+            if (shown.isEmpty()) {
+                JTextArea heldLine = Layouts.wrapText(String.join("\n", heldNotes), Theme.DIM, Theme.ui(Font.PLAIN, 12f));
+                g.gridx = 0; g.gridy = 1; g.gridwidth = 4; g.weightx = 1; tunerRows.add(heldLine, g);
+                driver.setText("Driver: " + RtlSdr.libraryInfo()); tunerNote.setVisible(false);
+            } else for (RtlSdr.Info d : shown) {
                 NativeEngine.TunerSettings ts = NativeEngine.TunerSettings.load(f.app.settings, d.key());
                 g.gridwidth = 4; g.gridy = y++; g.insets = new Insets(6, 2, 0, 6);
                 JLabel n = new JLabel(d.label());
@@ -458,17 +510,23 @@ public class NativePage extends JPanel {
                 g.gridx = 2; tunerRows.add(gain, g);
                 g.gridx = 3; g.fill = GridBagConstraints.NONE; tunerRows.add(bias, g); g.fill = GridBagConstraints.HORIZONTAL;
             }
-            driver.setText("Driver: " + RtlSdr.libraryInfo()); tunerNote.setVisible(true);
+            if (!shown.isEmpty()) {
+                if (!heldNotes.isEmpty()) {
+                    g.gridwidth = 4; g.gridx = 0; g.gridy = y; g.weightx = 1; g.insets = new Insets(2, 2, 3, 6);
+                    tunerRows.add(Layouts.wrapText(String.join("\n", heldNotes), Theme.DIM, Theme.ui(Font.PLAIN, 12f)), g);
+                }
+                driver.setText("Driver: " + RtlSdr.libraryInfo()); tunerNote.setVisible(true);
+            }
         }
-        addAirspyRows(g, busy);
-        addSoapyRows(g, busy);
+        addAirspyRows(g, busy, held);
+        addSoapyRows(g, busy, held);
         tunerRows.revalidate();
         tunerRows.repaint();
         updateCodec();
     }
 
     /** Airspy R2 and Mini receivers: role, sample rate, gain preset, bias-T and an optional fixed centre. */
-    void addAirspyRows(GridBagConstraints g, boolean busy) {
+    void addAirspyRows(GridBagConstraints g, boolean busy, Map<String, String> held) {
         List<AirspyR2.Info> spies = new ArrayList<>();
         String err = null;
         try { spies = AirspyR2.list(); } catch (Throwable t) { err = t.getMessage(); }
@@ -491,7 +549,14 @@ public class NativePage extends JPanel {
             g.weightx = 0; g.gridwidth = 1;
             return;
         }
+        List<AirspyR2.Info> shown = new ArrayList<>();
+        List<String> heldNotes = new ArrayList<>();
         for (AirspyR2.Info a : spies) {
+            String who = a.key() == null ? null : held.get(a.key());
+            if (who != null) heldNotes.add(a.label() + " is in use by " + who + ".");
+            else shown.add(a);
+        }
+        for (AirspyR2.Info a : shown) {
             NativeEngine.AirspySettings as = NativeEngine.AirspySettings.load(f.app.settings, a.key());
             g.gridwidth = 4; g.gridx = 0; g.weightx = 1; g.gridy = y++; g.insets = new Insets(6, 2, 0, 6);
             JLabel n = new JLabel(a.label());
@@ -540,6 +605,11 @@ public class NativePage extends JPanel {
             tunerRows.add(centre, g);
             g.gridwidth = 1;
         }
+        if (!heldNotes.isEmpty()) {
+            g.gridwidth = 4; g.gridx = 0; g.weightx = 1; g.gridy = y++; g.insets = new Insets(2, 2, 3, 6);
+            tunerRows.add(Layouts.wrapText(String.join("\n", heldNotes), Theme.DIM, Theme.ui(Font.PLAIN, 12f)), g);
+            g.gridwidth = 1; g.weightx = 0;
+        }
         String d = driver.getText();
         driver.setText((d.isBlank() ? "Driver: " : d + "  |  ") + LibUsb.info());
     }
@@ -576,7 +646,7 @@ public class NativePage extends JPanel {
     }
 
     /** SoapySDR receivers: role, sample rate, gain, bias-T (SDRplay), fixed centre and PPM; each tagged "(untested)". */
-    void addSoapyRows(GridBagConstraints g, boolean busy) {
+    void addSoapyRows(GridBagConstraints g, boolean busy, Map<String, String> held) {
         int y = tunerRows.getComponentCount() + 100;
         g.gridwidth = 4; g.gridx = 0; g.weightx = 1; g.gridy = y++; g.insets = new Insets(12, 2, 0, 6);
         JLabel h = new JLabel("SDRPLAY / HACKRF / LIMESDR / USRP  (via SoapySDR, " + SoapyDriver.UNTESTED.replaceAll("[()]", "") + ")");
@@ -615,6 +685,13 @@ public class NativePage extends JPanel {
                 Theme.DIM, Theme.ui(Font.PLAIN, 11f)), g);
         if (!shots) refreshSoapy();
         for (SoapySdr.Info a : list) {
+            String who = a.key() == null ? null : held.get(a.key());
+            if (who != null) {
+                g.gridwidth = 4; g.gridx = 0; g.weightx = 1; g.gridy = y++; g.insets = new Insets(6, 2, 3, 6);
+                tunerRows.add(Layouts.wrapText(a.tagged() + " is in use by " + who + ".", Theme.DIM, Theme.ui(Font.PLAIN, 12f)), g);
+                g.gridwidth = 1; g.weightx = 0;
+                continue;
+            }
             SoapyDriver d = a.driver;
             NativeEngine.SoapySettings ss = NativeEngine.SoapySettings.load(f.app.settings, a.key(), d);
             g.gridwidth = 4; g.gridx = 0; g.weightx = 1; g.gridy = y++; g.insets = new Insets(6, 2, 0, 6);

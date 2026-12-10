@@ -17,6 +17,7 @@ public final class SignalMeterTests {
             pick();
             words();
             glass();
+            colours();
         } catch (Throwable t) { t.printStackTrace(); fail++; }
         System.out.println("SignalMeterTests: " + pass + " passed, " + fail + " failed");
         System.exit(fail == 0 ? 0 : 1);
@@ -57,6 +58,37 @@ public final class SignalMeterTests {
         check(help.contains(SignalMeter.WHAT), "Help describes the meter in plain language");
         check(help.contains("stays readable while the display is dark") && help.contains("meter stays empty"), "Help says it stays readable in the dark, and empty when there is no level");
         check(SignalMeter.EXPLAIN.equals(Jargon.tip("Signal")), "the on-display tooltip is the same plain-language text");
+    }
+
+    /** Green / yellow / red: the rules, the lit colour on the glass and the reason in the tooltip. */
+    static void colours() {
+        check(SignalMeter.status(Double.NaN, 0, 0).health() == SignalMeter.Health.NONE, "no level: no colour");
+        check(SignalMeter.status(-24, 0, 420).health() == SignalMeter.Health.GOOD, "-24 dB, no clipping, 420 Hz off: green");
+        check(SignalMeter.status(-62, 0, 0).health() == SignalMeter.Health.WEAK, "-62 dB: yellow (weak)");
+        SignalMeter.Status clip = SignalMeter.status(-62, 0.02, 0);
+        check(clip.health() == SignalMeter.Health.BAD && clip.why().contains("2.0 %") && clip.why().contains("gain"), "clipping wins over weak: red, says lower the gain: " + clip.why());
+        check(SignalMeter.status(-1, 0, 0).health() == SignalMeter.Health.BAD, "overloaded channel (-1 dB): red");
+        SignalMeter.Status off = SignalMeter.status(-30, 0, -2100);
+        check(off.health() == SignalMeter.Health.BAD && off.why().contains("2.1 kHz") && off.why().contains("PPM"), "2.1 kHz off frequency: red, says check PPM");
+
+        // the user's site: 36 % clipping, +0.5 dB at the lowest gain, yet 0.0 % bit errors - not a problem
+        SignalMeter.Status close = SignalMeter.status(0.5, 0.36, 395, true);
+        check(close.health() == SignalMeter.Health.GOOD && close.why().contains("decoding cleanly") && close.why().contains("36 %"),
+                "next to the tower but decoding cleanly: green, and the tooltip says so: " + close.why());
+        check(SignalMeter.status(0.5, 0.36, 395, false).health() == SignalMeter.Health.BAD, "the same clipping with a poor decode: red");
+        check(SignalMeter.status(-30, 0, 2100, true).health() == SignalMeter.Health.GOOD, "off frequency but decoding cleanly: green");
+        check(SignalMeter.status(-62, 0, 0, true).health() == SignalMeter.Health.WEAK, "weak stays yellow even while decoding (little margin)");
+
+        ScannerDisplay live = display(false);
+        live.engineLive = true;
+        live.controlSignal = () -> -20.0;
+        live.signalStatus = () -> SignalMeter.status(-20, 0, 0);
+        int full = SignalMeter.BARS * ScannerDisplay.SIG_BW * ScannerDisplay.SIG_BH;
+        check(count(paint(live), 0, 0, W, H, ScannerDisplay.METER_GOOD) == full, "good signal: the bars are green");
+        live.signalStatus = () -> SignalMeter.status(-20, 0.03, 0);
+        check(count(paint(live), 0, 0, W, H, ScannerDisplay.METER_BAD) == full, "clipping: the bars are red");
+        String tip = live.getToolTipText(new MouseEvent(live, MouseEvent.MOUSE_MOVED, 0, 0, live.signalX + 4, live.signalY + 4, 0, false));
+        check(tip != null && tip.contains("clipping"), "the tooltip says why it is red");
     }
 
     static final int W = 1100, H = 270, PAD = 14;

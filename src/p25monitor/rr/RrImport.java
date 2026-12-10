@@ -34,7 +34,7 @@ public final class RrImport {
     public static List<Tg> newOnRr(RadioSystem s, Fetched f) {
         Set<Integer> seen = seen(s);
         List<Tg> l = new ArrayList<>();
-        for (Tg t : f.ordered()) if (s.find(t.dec()) == null && !seen.contains(t.dec())) l.add(t);
+        for (Tg t : f.ordered()) if (s.exact(t.dec()) == null && !seen.contains(t.dec())) l.add(t);
         return l;
     }
 

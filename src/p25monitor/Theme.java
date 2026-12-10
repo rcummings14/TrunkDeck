@@ -7,10 +7,13 @@ import java.awt.geom.*;
 /** Colours, fonts and hand-drawn vector icons for the TrunkDeck look. */
 public final class Theme {
     private Theme() {}
-    public static final Color BG = new Color(0x0A0E13);
-    public static final Color PANEL = new Color(0x111821);
-    public static final Color PANEL2 = new Color(0x18212D);
-    public static final Color LINE = new Color(0x243244);
+    /** Window background, cards, fields and lines: they follow the chosen app background (see {@link Background}). */
+    public static volatile Color BG = new Color(0x0A0E13);
+    public static volatile Color PANEL = new Color(0x111821);
+    public static volatile Color PANEL2 = new Color(0x18212D);
+    public static volatile Color LINE = new Color(0x243244);
+    /** Every other table row. */
+    public static volatile Color ALT = new Color(0x141C27);
     public static final Color TEXT = new Color(0xDCE6F0);
     public static final Color DIM = new Color(0x7D8FA3);
     public static final Color CYAN = new Color(0x00E5FF);
@@ -37,6 +40,136 @@ public final class Theme {
     public static Font ui(int style, float size) { return UIManager.getFont("Label.font").deriveFont(style, size); }
 
     public static void install() { install(CYAN); }
+
+    // ---------------- app background ----------------
+
+    /** Ready-made app backgrounds (all dark, so the light text stays readable); CUSTOM uses a colour the user picks. */
+    public enum Background {
+        MIDNIGHT("Midnight blue (standard)", 0x0A0E13), BLACK("Pure black", 0x000000), CHARCOAL("Charcoal grey", 0x111213),
+        NAVY("Navy", 0x06102A), FOREST("Forest green", 0x07140D), DARK_RED("Dark red", 0x180808), PLUM("Plum", 0x140A1C),
+        CUSTOM("Custom colour\u2026", 0x0A0E13);
+        public final String label; public final int rgb;
+        Background(String label, int rgb) { this.label = label; this.rgb = rgb; }
+        @Override public String toString() { return label; }
+        public static Background of(String name) { try { return valueOf(name); } catch (Exception e) { return MIDNIGHT; } }
+    }
+
+    /** Thin lines around cards and tables. MATCH uses the background's own line shade. */
+    public enum LineMode {
+        MATCH("Match background"), WHITE("White"), CUSTOM("Custom colour\u2026");
+        public final String label;
+        LineMode(String label) { this.label = label; }
+        @Override public String toString() { return label; }
+        /** No colour is match; #FFFFFF is white; anything else is a custom colour. */
+        public static LineMode of(Color c) {
+            if (c == null) return MATCH;
+            return (c.getRGB() & 0xFFFFFF) == 0xFFFFFF ? WHITE : CUSTOM;
+        }
+    }
+
+    /** The chosen background now: the preset, and the base colour (for CUSTOM, the user's). */
+    public static volatile Background background = Background.MIDNIGHT;
+    public static volatile Color backgroundBase = new Color(0x0A0E13);
+    /** Chosen outline, or null so the lines follow the background. Bright colours, including white, are kept. */
+    public static volatile Color lineOverride;
+
+    /** Keeps a picked colour dark and not too vivid, so text and the display stay readable. */
+    public static Color darkEnough(Color c) {
+        float[] h = Color.RGBtoHSB(c.getRed(), c.getGreen(), c.getBlue(), null);
+        return Color.getHSBColor(h[0], Math.min(h[1], 0.85f), Math.min(h[2], 0.30f));
+    }
+
+    /** BG, PANEL, PANEL2, LINE and ALT for a base colour: the same hue, a little lighter for each layer. */
+    static Color[] shades(Background b, Color base) {
+        if (b == Background.MIDNIGHT) return new Color[]{new Color(0x0A0E13), new Color(0x111821), new Color(0x18212D), new Color(0x243244), new Color(0x141C27)};
+        float[] h = Color.RGBtoHSB(base.getRed(), base.getGreen(), base.getBlue(), null);
+        float[] up = {0, 0.054f, 0.101f, 0.192f, 0.078f};
+        Color[] out = new Color[5];
+        for (int i = 0; i < 5; i++) out[i] = i == 0 ? base : Color.getHSBColor(h[0], h[1], Math.min(1, h[2] + up[i]));
+        return out;
+    }
+
+    /** Sets the colours only (at startup, before any window exists). */
+    public static void setBackground(Background b, Color custom) {
+        Color base = b == Background.CUSTOM && custom != null ? darkEnough(custom) : new Color(b.rgb);
+        Color[] s = shades(b, base);
+        background = b; backgroundBase = base;
+        BG = s[0]; PANEL = s[1]; PANEL2 = s[2]; LINE = lineOverride != null ? lineOverride : s[3]; ALT = s[4];
+    }
+
+    /** Startup, before any window exists. Null follows the background. */
+    public static void setLineColor(Color c) {
+        lineOverride = c;
+        setBackground(background, backgroundBase);
+    }
+
+    /** Changes the outline live. Null puts the background's own lines back. The page colour is left as it is. */
+    public static void applyLineColor(Color c) {
+        lineOverride = c;
+        applyBackground(background, backgroundBase);
+    }
+
+    /** Changes the background live: new colours, the look and feel again, then every open window's old shades swapped. */
+    public static void applyBackground(Background b, Color custom) {
+        Color[] old = {BG, PANEL, PANEL2, LINE, ALT};
+        setBackground(b, custom);
+        Color[] now = {BG, PANEL, PANEL2, LINE, ALT};
+        reinstall();
+        java.util.Map<Integer, Color> swap = new java.util.HashMap<>();
+        for (int i = 0; i < old.length; i++) if (i != 3) swap.putIfAbsent(old[i].getRGB(), now[i]);
+        boolean lineShared = false;
+        for (int i = 0; i < old.length; i++) if (i != 3 && old[i].getRGB() == old[3].getRGB()) lineShared = true;
+        if (!lineShared) swap.put(old[3].getRGB(), now[3]);
+        java.util.Map<Integer, Color> lines = java.util.Map.of(old[3].getRGB(), now[3]);
+        for (Window w : Window.getWindows()) { recolor(w, swap, lines); w.repaint(); }
+    }
+
+    static void recolor(Component c, java.util.Map<Integer, Color> swap, java.util.Map<Integer, Color> lines) {
+        Color bg = c.getBackground();
+        if (bg != null && !(bg instanceof javax.swing.plaf.UIResource) && swap.containsKey(bg.getRGB())) c.setBackground(swap.get(bg.getRGB()));
+        if (c instanceof JComponent j && j.getBorder() != null) {
+            javax.swing.border.Border nb = border(j.getBorder(), swap, lines);
+            if (nb != j.getBorder()) j.setBorder(nb);
+        }
+        if (c instanceof Container k) for (Component ch : k.getComponents()) recolor(ch, swap, lines);
+        if (c instanceof JComponent j && j.getComponentPopupMenu() != null) recolor(j.getComponentPopupMenu(), swap, lines);
+    }
+
+    /** A line border in an old shade, inside compound borders too, redrawn in the new shade. */
+    static javax.swing.border.Border border(javax.swing.border.Border b, java.util.Map<Integer, Color> swap, java.util.Map<Integer, Color> lines) {
+        if (b instanceof javax.swing.border.CompoundBorder cb) {
+            javax.swing.border.Border o = border(cb.getOutsideBorder(), swap, lines), i = border(cb.getInsideBorder(), swap, lines);
+            return o == cb.getOutsideBorder() && i == cb.getInsideBorder() ? b : new javax.swing.border.CompoundBorder(o, i);
+        }
+        if (b instanceof javax.swing.border.LineBorder lb && lb.getClass() == javax.swing.border.LineBorder.class) {
+            Color n = mapped(lb.getLineColor(), swap, lines);
+            if (n != null && !n.equals(lb.getLineColor())) return new javax.swing.border.LineBorder(n, lb.getThickness(), lb.getRoundedCorners());
+        }
+        if (b instanceof javax.swing.border.MatteBorder mb && mb.getMatteColor() != null) {
+            Color n = mapped(mb.getMatteColor(), swap, lines);
+            if (n != null && !n.equals(mb.getMatteColor())) {
+                Insets in = mb.getBorderInsets();
+                return new javax.swing.border.MatteBorder(in.top, in.left, in.bottom, in.right, n);
+            }
+        }
+        return b;
+    }
+
+    /** Outline colours win over a page shade of the same RGB, so a chosen line colour still updates. */
+    static Color mapped(Color c, java.util.Map<Integer, Color> swap, java.util.Map<Integer, Color> lines) {
+        if (c == null) return null;
+        if (lines != null && lines.containsKey(c.getRGB())) return lines.get(c.getRGB());
+        return swap.get(c.getRGB());
+    }
+
+    /** Puts the look and feel (with the current accent and background) back on every window. */
+    static void reinstall() {
+        try {
+            Class<?> fl = Class.forName("com.formdev.flatlaf.FlatLaf");
+            install(accent);
+            fl.getMethod("updateUI").invoke(null);
+        } catch (Throwable t) { install(accent); for (Window w : Window.getWindows()) SwingUtilities.updateComponentTreeUI(w); }
+    }
 
     /** The accent the app's controls use now (1.4.5: may follow the display colours). */
     public static volatile Color accent = CYAN;
@@ -73,7 +206,7 @@ public final class Theme {
         UIManager.put("ScrollBar.thumbArc", 999);
         UIManager.put("ScrollBar.width", 10);
         UIManager.put("Table.background", PANEL);
-        UIManager.put("Table.alternateRowColor", new Color(0x141C27));
+        UIManager.put("Table.alternateRowColor", ALT);
         UIManager.put("Table.selectionBackground", acc.equals(CYAN) ? new Color(0x0D3B4A) : ScannerDisplay.mix(PANEL, acc, 0.28));
         UIManager.put("Table.selectionForeground", Color.WHITE);
         UIManager.put("Table.gridColor", LINE);

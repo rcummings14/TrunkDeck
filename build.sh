@@ -9,9 +9,28 @@ rm -rf build/classes build/test && mkdir -p build/classes build/test
 find src -name '*.java' > build/sources.txt
 "$JAVAC" --release 22 -encoding UTF-8 -Xlint:-options -cp lib/flatlaf-3.5.4.jar -d build/classes @build/sources.txt
 printf 'Main-Class: p25monitor.Main\nClass-Path: flatlaf-3.5.4.jar\nEnable-Native-Access: ALL-UNNAMED\nImplementation-Title: TrunkDeck\nImplementation-Version: 1.7.6\n' > build/manifest.txt
-# RadioReference app key (1.6.0): only when RR_APP_KEY is set while building, written into the built jar only (never into
-# src/ or the git tree). Stored obscured (base64 of the reversed key) - any key inside a distributed binary can be read out.
+# RadioReference app key (1.6.0): written into the built jar only (never into src/ or the git tree).
+# Stored obscured (base64 of the reversed key) - any key inside a distributed binary can be read out.
+# A publish build (not `bash build.sh test`) reads a local key file when RR_APP_KEY is unset, so a
+# committed package is not missing p25monitor/rr/appkey.dat. RR_APP_KEY_SKIP=1 leaves the key out.
 rm -f build/classes/p25monitor/rr/appkey.dat
+if [ "${1:-}" != "test" ] && [ "${RR_APP_KEY_SKIP:-}" != "1" ] && [ -z "${RR_APP_KEY:-}" ]; then
+  _rr_candidates=()
+  [ -n "${APPDATA:-}" ] && _rr_candidates+=("${APPDATA}/TrunkDeck/rr-app-key.txt")
+  [ -n "${USERPROFILE:-}" ] && _rr_candidates+=("${USERPROFILE}/AppData/Roaming/TrunkDeck/rr-app-key.txt")
+  [ -n "${HOME:-}" ] && _rr_candidates+=("${HOME}/.trunkdeck/rr-app-key.txt")
+  _rr_candidates+=(rr-app-key.txt)
+  for _rr_file in "${_rr_candidates[@]}"; do
+    if [ -f "$_rr_file" ]; then
+      RR_APP_KEY=$(tr -d ' \t\r\n' < "$_rr_file")
+      if [ -n "${RR_APP_KEY}" ]; then
+        echo "RadioReference app key read from a local file for this build (not written to the source tree)"
+        break
+      fi
+    fi
+  done
+  unset _rr_file _rr_candidates
+fi
 if [ -n "${RR_APP_KEY:-}" ]; then
   mkdir -p build/classes/p25monitor/rr
   K=$(printf '%s' "$RR_APP_KEY" | tr -d ' \t\r\n'); R=""; for ((i=${#K}-1; i>=0; i--)); do R+="${K:i:1}"; done   # reversed (plain bash: Git Bash has no rev)
@@ -80,6 +99,9 @@ if [ "${1:-}" = "test" ]; then
   "$JAVA" -Dtrunkdeck.lib=lib -Djava.awt.headless=true ${TEST_OPTS:-} -cp build/classes${CPS}build/test${CPS}lib/flatlaf-3.5.4.jar p25monitor.PlaybackTests   # in-app playback of saved MP3/WAV calls (the window part needs a display)
   "$JAVA" -Djava.awt.headless=true ${TEST_OPTS:-} -cp build/classes${CPS}build/test${CPS}lib/flatlaf-3.5.4.jar p25monitor.RecordingFolderTests   # chosen recordings folder, fallback, and playback of older folders
   "$JAVA" -Djava.awt.headless=true ${TEST_OPTS:-} -cp build/classes${CPS}build/test${CPS}lib/flatlaf-3.5.4.jar p25monitor.AutoStartTests   # auto-start when TrunkDeck opens: one system, saved, countdown wording
+  "$JAVA" -Djava.awt.headless=true ${TEST_OPTS:-} -cp build/classes${CPS}build/test${CPS}lib/flatlaf-3.5.4.jar p25monitor.ProfileTests   # each window is its own profile: separate settings and dongles, one lock per profile
+  "$JAVA" -Djava.awt.headless=true ${TEST_OPTS:-} -cp build/classes${CPS}build/test${CPS}lib/flatlaf-3.5.4.jar p25monitor.nativeengine.SystemFinderTests   # find systems near me: sweep, always-on carriers, name a simulated P25 control channel
+  "$JAVA" -Djava.awt.headless=true ${TEST_OPTS:-} -cp build/classes${CPS}build/test p25monitor.rr.RrMatchTests   # match a heard control channel to a RadioReference system
   "$JAVA" -Djava.awt.headless=true ${TEST_OPTS:-} -cp build/classes${CPS}build/test${CPS}lib/flatlaf-3.5.4.jar p25monitor.lan.TouchTests   # Display only touch buttons: mute all, touch-only muted list, hold; the home-network page does not have them
   "$JAVA" -Djava.awt.headless=true ${TEST_OPTS:-} -cp build/classes${CPS}build/test${CPS}lib/flatlaf-3.5.4.jar p25monitor.TalkgroupColorTests   # optional live colour, saved with the talkgroup list, readable text
   "$JAVA" -Dtrunkdeck.lib=lib ${TEST_OPTS:-} -cp build/classes${CPS}build/test${CPS}lib/flatlaf-3.5.4.jar p25monitor.TrayTests   # system tray (1.4.7): logic always; window and real tray parts need a display / a tray

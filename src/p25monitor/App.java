@@ -11,7 +11,9 @@ public class App {
     public static final String VERSION = "1.7.6";
 
     public final Path home;      // install folder (contains app/ and runtime/)
-    public final Path profile;   // per-user data
+    public final Path profile;   // this window's profile folder
+    /** Held until quit so a second window cannot open this same profile. */
+    public Profiles.Held profileHold;
     public final List<RadioSystem> systems = new ArrayList<>();
     public final List<StreamConfig> streams = new ArrayList<>();
     public final Properties settings = new Properties();
@@ -23,12 +25,48 @@ public class App {
     /** Seconds the Monitor page counts down before auto-start. */
     public static final int AUTO_START_SECONDS = 10;
 
-    public App(Path home) {
+    public App(Path home) { this(home, null); }
+
+    /** profileDir null keeps the old rule: -Dtrunkdeck.profile when set, otherwise the usual folder. */
+    public App(Path home, Path profileDir) {
         this.home = home;
+        profile = profileDir != null ? profileDir : pathFromProperty();
+    }
+
+    /** The usual folder: %APPDATA%\TrunkDeck on Windows, ~/.trunkdeck otherwise. */
+    public static Path defaultLibrary() {
+        if (Util.isWindows() && System.getenv("APPDATA") != null) return Paths.get(System.getenv("APPDATA"), NAME);
+        return Paths.get(System.getProperty("user.home"), ".trunkdeck");
+    }
+
+    /** Folder the startup list uses. -Dtrunkdeck.library when set, otherwise the usual folder.
+     *  This does not pin one profile. -Dtrunkdeck.profile still opens that one folder and skips the list. */
+    public static Path startupLibrary() {
+        String lib = System.getProperty("trunkdeck.library");
+        if (lib != null && !lib.isBlank()) return Paths.get(lib);
+        return defaultLibrary();
+    }
+
+    /** A set -Dtrunkdeck.profile wins even when it is blank. Otherwise the usual folder. */
+    static Path pathFromProperty() {
         String override = System.getProperty("trunkdeck.profile");
-        if (override != null) profile = Paths.get(override);
-        else if (Util.isWindows() && System.getenv("APPDATA") != null) profile = Paths.get(System.getenv("APPDATA"), NAME);
-        else profile = Paths.get(System.getProperty("user.home"), ".trunkdeck");
+        if (override != null) return Paths.get(override);
+        return defaultLibrary();
+    }
+
+    /** Name shown on this window. Unset stays "Main" and does not rewrite the settings file. */
+    public String profileLabel() {
+        String n = settings.getProperty(Profiles.NAME_KEY, "");
+        if (n == null || n.isBlank()) return Profiles.MAIN;
+        return n.trim();
+    }
+
+    /** Drop the lock. Safe to call again, including from quit and the shutdown hook. */
+    public synchronized void releaseProfile() {
+        if (profile != null) Profiles.setOpenTuners(profile, List.of());
+        Profiles.Held held = profileHold;
+        profileHold = null;
+        if (held != null) held.close();
     }
 
     Path systemsDir() { return profile.resolve("systems"); }

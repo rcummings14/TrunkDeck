@@ -64,6 +64,8 @@ public final class LanServer {
         public double signalDb = Double.NaN;
         public int signalBars;
         public String signalText = "\u2014";
+        /** Meter colour: "good", "weak", "bad" or "" (plain). */
+        public String signalHealth = "";
         public String engine = "";
         public String talkgroup = "", category = "", tag = "", radio = "", frequency = "", event = "";
         public int talkgroupId = -1, radioId = -1;
@@ -338,6 +340,7 @@ public final class LanServer {
         else b.append(String.format(Locale.ROOT, "%.1f", s.signalDb));
         b.append(",\"signalBars\":").append(s.signalBars);
         b.append(",\"signalText\":").append(LanJson.quote(s.signalText));
+        b.append(",\"signalHealth\":").append(LanJson.quote(s.signalHealth));
         b.append(",\"engine\":").append(LanJson.quote(s.engine));
         b.append(",\"talkgroup\":").append(LanJson.quote(s.talkgroup));
         b.append(",\"talkgroupId\":").append(s.talkgroupId);

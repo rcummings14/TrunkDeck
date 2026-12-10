@@ -368,6 +368,7 @@ public final class NativeEngine {
         if (conventional) arrangeConventional();
         else cc.buildDecoders(expectedNac);
         running = true;
+        if (m == Mode.RTL) publishOpenTuners();
         state = conventional ? (scanGroups.size() > 1 ? "SCANNING CHANNELS" : "LISTENING") : "LOOKING FOR CONTROL CHANNEL";
         speaker.start();
         for (Tuner t : tuners) startTuner(t);
@@ -639,17 +640,17 @@ public final class NativeEngine {
         List<SoapySdr.Info> soapy = new ArrayList<>();
         String rtlErr = null, usbErr = null, soapyErr = null;
         SoapySdr.enabled = soapyEnabled(app.settings);
-        long t0 = System.currentTimeMillis();
-        // SoapySDR receivers are searched at the same time as the RTL / Airspy ones (a USRP network search takes ~0.5 s)
-        java.util.concurrent.FutureTask<List<SoapySdr.Info>> soapyFind = new java.util.concurrent.FutureTask<>(() -> SoapySdr.list());
-        if (SoapySdr.enabled) { Thread th = new Thread(soapyFind, "soapy-search"); th.setDaemon(true); th.start(); }
         try { found = RtlSdr.list(); } catch (Throwable t) { rtlErr = t.getMessage(); }
+        if (app != null && app.profile != null)
+            Profiles.restoreClaimedRtlSerials(found, Profiles.libraryOf(app.profile), app.profile);
         try { spies = AirspyR2.list(); } catch (Throwable t) { usbErr = t.getMessage(); }
         log("librtlsdr: " + (rtlErr == null ? RtlSdr.libraryInfo() : rtlErr) + "; " + found.size() + " RTL-SDR dongle(s) found");
         log("libusb (Airspy): " + (usbErr == null ? LibUsb.get().from + " " + LibUsb.get().version() : usbErr) + "; " + spies.size() + " Airspy receiver(s) found");
         for (AirspyR2.Info a : spies) if (!a.note.isBlank()) log("Airspy " + a.label());
         if (SoapySdr.enabled) {
-            try { soapy = soapyFind.get(); } catch (java.util.concurrent.ExecutionException t) { soapyErr = t.getCause().getMessage(); } catch (Throwable t) { soapyErr = String.valueOf(t.getMessage()); }
+            // After the Airspy list, and one Soapy driver at a time (SoapySdr.list). A parallel search crashes in libusb.
+            long t0 = System.currentTimeMillis();
+            try { soapy = SoapySdr.list(); } catch (Throwable t) { soapyErr = String.valueOf(t.getMessage()); }
             drainSoapyLog();
             if (soapyErr == null) {
                 log("SoapySDR (SDRplay / HackRF / LimeSDR / USRP, untested): " + SoapySdr.libraryInfo() + "; " + soapy.size() + " receiver(s) found in " + (System.currentTimeMillis() - t0) + " ms");
@@ -662,7 +663,16 @@ public final class NativeEngine {
         for (SoapySdr.Info a : soapy) if (!SoapySettings.load(app.settings, a.key(), a.driver).role.equals("off")) soapyUsable.add(a);
         // the widest receiver first: it becomes the control tuner when several are set to "auto"
         soapyUsable.sort(Comparator.comparingDouble((SoapySdr.Info a) -> -SoapySettings.load(app.settings, a.key(), a.driver).rate));
+        List<String> heldNotes = new ArrayList<>();
+        Map<String, String> held = tunersHeldElsewhere();
+        found.removeIf(d -> skipHeld(d.key(), d.label(), held, heldNotes));
+        usable.removeIf(a -> skipHeld(a.key(), a.label(), held, heldNotes));
+        soapyUsable.removeIf(a -> skipHeld(a.key(), a.tagged(), held, heldNotes));
         if (found.isEmpty() && usable.isEmpty() && soapyUsable.isEmpty()) {
+            if (!heldNotes.isEmpty()) {
+                problem = "TUNER IN USE";
+                throw new IllegalStateException("Those receivers are in use by another TrunkDeck window. " + String.join(" ", heldNotes));
+            }
             problem = "NO TUNER FOUND";
             if (found.isEmpty() && rtlErr != null && spies.isEmpty() && soapy.isEmpty()) throw new IllegalStateException(rtlErr);
             throw new IllegalStateException((spies.isEmpty() && soapy.isEmpty() ? "No RTL-SDR dongle, Airspy or other receiver found. Plug it in" : "Every receiver is set to \"off\" (Engine page \u2192 Tuners). Plug in another or change its role")
@@ -1264,28 +1274,45 @@ public final class NativeEngine {
 
     // ------------------------------------------------------------------ live settings (1.4.4)
     /**
-     * The talkgroup settings the engine works with: copies of the system's talkgroups, replaced as a whole (copy on
-     * write) whenever the user edits one, so the decoder threads never see a half-edited list or a set being changed.
+     * The talkgroup settings the engine works with, replaced as a whole whenever the user edits one, so the decoder
+     * threads never see a half-edited list. An exact ID wins. On DMR, a miss uses the narrowest range that contains it.
      */
-    volatile Map<Integer, Talkgroup> tgs = Map.of();
+    static final class TgSnap {
+        final Map<Integer, Talkgroup> exact;
+        final List<Talkgroup> ranges;
+        TgSnap(Map<Integer, Talkgroup> exact, List<Talkgroup> ranges) { this.exact = exact; this.ranges = ranges; }
+        static final TgSnap EMPTY = new TgSnap(Map.of(), List.of());
+    }
+    volatile TgSnap tgSnap = TgSnap.EMPTY;
 
-    /** The engine's copy of talkgroup tg, or null if it is not in the list. */
-    Talkgroup tg(int tg) { return tgs.get(tg); }
+    /** The engine's copy of this ID: the exact row, else the narrowest DMR range that covers it, else null. */
+    Talkgroup tg(int id) {
+        TgSnap s = tgSnap;
+        Talkgroup hit = s.exact.get(id);
+        if (hit != null) return hit;
+        RadioSystem rs = sys;
+        if (rs == null || !rs.dmr()) return null;
+        return Talkgroup.narrowestRange(s.ranges, id);
+    }
 
     /** The talkgroup settings the running engine uses (a copy; tests and diagnostics). */
-    public Talkgroup engineTalkgroup(int tg) { Talkgroup t = tgs.get(tg); return t == null ? null : t.copy(); }
+    public Talkgroup engineTalkgroup(int id) { Talkgroup t = tg(id); return t == null ? null : t.copy(); }
 
     /**
-     * A talkgroup was edited (mute, favorite, record, priority, streams, name ...): takes effect at once, without a
-     * restart. Call on the thread that owns the list (the UI); the engine keeps its own copies.
+     * A talkgroup was edited (mute, favorite, record, priority, streams, name, range ...): takes effect at once,
+     * without a restart. Call on the thread that owns the list (the UI); the engine keeps its own copies.
      */
     public void updateTalkgroups(Collection<Talkgroup> list) {
         Map<Integer, Talkgroup> m = new HashMap<>();
-        for (Talkgroup t : list) m.putIfAbsent(t.decimal, t.copy());   // first match, as RadioSystem.find
-        Map<Integer, Talkgroup> snap = Collections.unmodifiableMap(m);
-        tgs = snap;   // new calls see the edit at once
+        List<Talkgroup> ranges = new ArrayList<>();
+        for (Talkgroup t : list) {
+            Talkgroup c = t.copy();
+            if (m.putIfAbsent(c.decimal, c) == null && c.isRange()) ranges.add(c);   // first match, as RadioSystem.exact
+        }
+        TgSnap snap = new TgSnap(Collections.unmodifiableMap(m), List.copyOf(ranges));
+        tgSnap = snap;   // new calls see the edit at once
         // calls in progress: re-checked under the engine lock on the engine's own thread, so the UI never waits for it
-        liveExec().execute(() -> { synchronized (this) { if (running && tgs == snap) calls.talkgroupsChanged(); } });
+        liveExec().execute(() -> { synchronized (this) { if (running && tgSnap == snap) calls.talkgroupsChanged(); } });
     }
 
     private final ThreadPoolExecutor live = new ThreadPoolExecutor(1, 1, 30, TimeUnit.SECONDS, new LinkedBlockingQueue<>(),
@@ -1344,6 +1371,7 @@ public final class NativeEngine {
         airspys.clear();
         for (SoapySdr d : soapys) d.stop();
         soapys.clear();
+        clearOpenTuners();
         if (widePool != null) { widePool.shutdownNow(); widePool = null; }
         tuners.clear();
         ccTuner = null; ccSource = null; ccDecoders.clear(); parkedDecoders.clear(); scanTuner = null; scanGroups = List.of(); tdma.clear();
@@ -1356,6 +1384,52 @@ public final class NativeEngine {
         state = "STOPPED";
         log("Engine stopped");
         p25monitor.DiagLog.event("sdr", "engine stopped");
+    }
+
+    /** Keys another open window has actually opened. This window's own list is left out. */
+    private Map<String, String> tunersHeldElsewhere() {
+        try {
+            if (app == null || app.profile == null) return new LinkedHashMap<>();
+            return Profiles.tunersOpenElsewhere(Profiles.libraryOf(app.profile), app.profile);
+        } catch (RuntimeException ex) {
+            return new LinkedHashMap<>();
+        }
+    }
+
+    /** True when another window has this receiver open. The note is logged and kept for the caller. */
+    private boolean skipHeld(String key, String label, Map<String, String> held, List<String> notes) {
+        if (key == null || key.isBlank() || held == null || !held.containsKey(key)) return false;
+        String who = held.get(key);
+        String line = (label == null || label.isBlank() ? key : label.trim()) + " is in use by " + (who == null || who.isBlank() ? "another window" : who) + ".";
+        notes.add(line);
+        log("Not opened: " + line);
+        return true;
+    }
+
+    /** Remember the receivers this window opened so other windows can hide them. */
+    private void publishOpenTuners() {
+        if (app == null || app.profile == null) return;
+        List<String> keys = new ArrayList<>();
+        for (RtlSdr d : dongles) {
+            RtlSdr.Info i = d.info();
+            if (i == null) continue;
+            String line = Profiles.rtlClaimLine(i.key(), i.index);
+            if (!line.isEmpty()) keys.add(line);
+        }
+        for (AirspyR2 a : airspys) {
+            AirspyR2.Info i = a.info();
+            if (i != null && i.key() != null && !i.key().isBlank()) keys.add(i.key());
+        }
+        for (SoapySdr s : soapys) {
+            SoapySdr.Info i = s.info();
+            if (i != null && i.key() != null && !i.key().isBlank()) keys.add(i.key());
+        }
+        Profiles.setOpenTuners(app.profile, keys);
+    }
+
+    private void clearOpenTuners() {
+        if (app == null || app.profile == null) return;
+        Profiles.setOpenTuners(app.profile, List.of());
     }
 
     static int parseNac(String s) {
@@ -1699,6 +1773,31 @@ public final class NativeEngine {
             lk[i] = ds[i].locked(now);
         }
         return SignalMeter.pick(ccFreqHz, hz, db, lk);
+    }
+
+    /**
+     * Colour of the control-channel meter: its level, the control receiver's clipping and the control channel's
+     * frequency offset (see {@link SignalMeter#status}).
+     */
+    /** Control-channel bit-error rate below which clipping or an offset is not hurting the decode. */
+    static final double CLEAN_BER = 0.02;
+
+    public SignalMeter.Status controlSignalStatus() {
+        double db = controlSignalDb();
+        if (!SignalMeter.available(db)) return new SignalMeter.Status(SignalMeter.Health.NONE, "");
+        Tuner t = ccTuner != null ? ccTuner : tuners.isEmpty() ? null : tuners.get(0);
+        double clip = t == null ? 0 : t.src instanceof RtlSdr d ? d.clipFraction : t.src instanceof p25monitor.sdr.SoapySdr s ? s.clipFraction : 0;
+        double off = Double.NaN;
+        boolean clean = false;
+        long now = System.currentTimeMillis();
+        for (ChannelDecoder d : ccDecoders) if (d.locked(now) && d.syncs() > 3) {
+            off = d.frequencyError();
+            double ber = d.ber();
+            // locked with few bit errors (P25 Phase 1 also needs control messages coming through); other kinds: locked is decoding
+            clean = Double.isNaN(ber) || ber < CLEAN_BER && (conventional || now - lastTsbkAt < 3000);
+            break;
+        }
+        return SignalMeter.status(db, clip, off, clean);
     }
 
     /** One line for the UI: what is being heard right now, plus how many other calls are recording. */

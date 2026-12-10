@@ -59,6 +59,12 @@ public class MonitorPage extends JPanel {
     final JCheckBox backlight = new JCheckBox("Backlight on calls");
     final JButton customize = new JButton("Colors\u2026");
     final JCheckBox tintApp = new JCheckBox("Tint the whole app in these colours");
+    final JComboBox<Theme.Background> bgBox = new JComboBox<>(Theme.Background.values());
+    final JButton bgPick = new JButton("Pick\u2026");
+    /** Thin lines around cards and tables. Saved as ui.lineColor; blank means follow the background. */
+    final JComboBox<Theme.LineMode> lineBox = new JComboBox<>(Theme.LineMode.values());
+    final JButton linePick = new JButton("Pick\u2026");
+    boolean linesUpdating;
     /** Analog and P25 conventional systems only (shown while one is running): Hold the channel being heard, Scan to go back to all. */
     final JButton holdBtn = MainFrame.button("Hold", null, Theme.CYAN), scanBtn = MainFrame.button("Scan", null, Theme.CYAN),
             downBtn = MainFrame.button("Down", null, Theme.CYAN), upBtn = MainFrame.button("Up", null, Theme.CYAN),
@@ -318,10 +324,22 @@ public class MonitorPage extends JPanel {
             f.applyAppAccent();
         });
         row4.add(customize, BorderLayout.EAST);
+        JPanel rowBg = new JPanel(new BorderLayout(8, 0));
+        rowBg.setOpaque(false);
+        rowBg.add(new JLabel("Background"), BorderLayout.WEST);
+        rowBg.add(bgBox, BorderLayout.CENTER);
+        rowBg.add(bgPick, BorderLayout.EAST);
+        JPanel rowLine = new JPanel(new BorderLayout(8, 0));
+        rowLine.setOpaque(false);
+        rowLine.add(new JLabel("Lines"), BorderLayout.WEST);
+        rowLine.add(lineBox, BorderLayout.CENTER);
+        rowLine.add(linePick, BorderLayout.EAST);
+        setupBackgroundControls();
+        setupLineControls();
         setupDisplayControls();
         JPanel rows = new JPanel(new GridLayout(0, 1, 0, 6));
         rows.setOpaque(false);
-        rows.add(row); rows.add(row2); rows.add(row4); rows.add(row5); rows.add(tintApp);
+        rows.add(row); rows.add(row2); rows.add(row4); rows.add(rowBg); rows.add(rowLine); rows.add(row5); rows.add(tintApp);
         rows.add(actionRow(closeLabel, closeAction)); rows.add(actionRow(minimizeLabel, minimizeAction));
         setupTrayControls();
         JPanel rowsAndNote = new JPanel(new BorderLayout(0, 4));
@@ -435,6 +453,102 @@ public class MonitorPage extends JPanel {
         allActiveCols.get(2).setHeaderValue(simple ? "Talkgroup" : "Alias");
     }
     void applyLogCols() { ColumnLayout.apply(table, allLogCols, LOG_COLS, logDefW, f.app.settings.getProperty("ui.cols.log")); }
+
+    /** "#1A2B3C" or "1A2B3C" as a colour, else null. */
+    static Color hex(String s) {
+        if (s == null) return null;
+        s = s.trim().replace("#", "");
+        if (!s.matches("[0-9A-Fa-f]{6}")) return null;
+        return new Color(Integer.parseInt(s, 16));
+    }
+
+    /** The app background: a ready-made dark colour or one picked (kept dark enough to read). Changes at once. */
+    void setupBackgroundControls() {
+        bgBox.setSelectedItem(Theme.background);
+        bgBox.setToolTipText("The colour behind every page, card and table. All choices are dark so the text stays readable.");
+        bgPick.setToolTipText("Pick your own background colour");
+        bgPick.setIcon(swatch(Theme.backgroundBase));
+        bgPick.setVisible(Theme.background == Theme.Background.CUSTOM);
+        bgBox.addActionListener(e -> {
+            Theme.Background b = (Theme.Background) bgBox.getSelectedItem();
+            if (b == null || b == Theme.background && b != Theme.Background.CUSTOM) return;
+            if (b == Theme.Background.CUSTOM && Theme.background != Theme.Background.CUSTOM) { if (!pickBackground()) bgBox.setSelectedItem(Theme.background); return; }
+            setAppBackground(b, Theme.backgroundBase);
+        });
+        bgPick.addActionListener(e -> pickBackground());
+    }
+
+    /** Asks for a colour; false if cancelled. */
+    boolean pickBackground() {
+        Color c = JColorChooser.showDialog(f, "Background colour (kept dark so the text stays readable)", Theme.backgroundBase);
+        if (c == null) return false;
+        setAppBackground(Theme.Background.CUSTOM, c);
+        return true;
+    }
+
+    void setAppBackground(Theme.Background b, Color custom) {
+        SwingUtilities.invokeLater(() -> {
+            Theme.applyBackground(b, custom);
+            f.app.settings.setProperty("ui.background", b.name());
+            if (b == Theme.Background.CUSTOM) f.app.settings.setProperty("ui.backgroundColor", String.format("#%06X", Theme.backgroundBase.getRGB() & 0xFFFFFF));
+            f.app.saveSettings();
+            bgPick.setIcon(swatch(Theme.backgroundBase));
+            bgPick.setVisible(b == Theme.Background.CUSTOM);
+            if (bgBox.getSelectedItem() != b) bgBox.setSelectedItem(b);
+        });
+    }
+
+    /** The thin lines: follow the page, white, or any colour. A chosen colour stays when the background changes. */
+    void setupLineControls() {
+        lineBox.setSelectedItem(Theme.LineMode.of(Theme.lineOverride));
+        lineBox.setToolTipText("The thin lines around each card and table. Match background follows the page colour. White or your own colour stays when the background changes.");
+        linePick.setToolTipText("Pick a colour for the thin lines");
+        linePick.setIcon(swatch(Theme.lineOverride == null ? Theme.LINE : Theme.lineOverride));
+        linePick.setVisible(Theme.LineMode.of(Theme.lineOverride) == Theme.LineMode.CUSTOM);
+        lineBox.addActionListener(e -> {
+            if (linesUpdating) return;
+            Theme.LineMode m = (Theme.LineMode) lineBox.getSelectedItem();
+            if (m == null || m == Theme.LineMode.of(Theme.lineOverride) && m != Theme.LineMode.CUSTOM) return;
+            if (m == Theme.LineMode.CUSTOM && Theme.LineMode.of(Theme.lineOverride) != Theme.LineMode.CUSTOM) { if (!pickLines()) lineBox.setSelectedItem(Theme.LineMode.of(Theme.lineOverride)); return; }
+            if (m == Theme.LineMode.MATCH) setAppLines(null);
+            else if (m == Theme.LineMode.WHITE) setAppLines(Color.WHITE);
+            else setAppLines(Theme.lineOverride);
+        });
+        linePick.addActionListener(e -> pickLines());
+    }
+
+    /** Asks for a line colour; false if cancelled. Any brightness is kept, including white. */
+    boolean pickLines() {
+        Color start = Theme.lineOverride != null ? Theme.lineOverride : Color.WHITE;
+        Color c = JColorChooser.showDialog(f, "Line colour", start);
+        if (c == null) return false;
+        setAppLines(new Color(c.getRed(), c.getGreen(), c.getBlue()));
+        return true;
+    }
+
+    void setAppLines(Color c) {
+        SwingUtilities.invokeLater(() -> {
+            linesUpdating = true;
+            try {
+                Theme.applyLineColor(c);
+                if (c == null) f.app.settings.remove("ui.lineColor");
+                else f.app.settings.setProperty("ui.lineColor", String.format("#%06X", c.getRGB() & 0xFFFFFF));
+                f.app.saveSettings();
+                Theme.LineMode m = Theme.LineMode.of(Theme.lineOverride);
+                linePick.setIcon(swatch(Theme.LINE));
+                linePick.setVisible(m == Theme.LineMode.CUSTOM);
+                if (lineBox.getSelectedItem() != m) lineBox.setSelectedItem(m);
+            } finally { linesUpdating = false; }
+        });
+    }
+
+    static Icon swatch(Color c) {
+        return new Icon() {
+            public void paintIcon(Component x, Graphics g, int px, int py) { g.setColor(c); g.fillRect(px, py, 14, 14); g.setColor(Theme.DIM); g.drawRect(px, py, 13, 13); }
+            public int getIconWidth() { return 14; }
+            public int getIconHeight() { return 14; }
+        };
+    }
 
     /** Saved log.font, clamped to 9–24. A blank or broken value stays at the original 12. */
     static int savedLogFont(String s) {
@@ -669,7 +783,7 @@ public class MonitorPage extends JPanel {
         if (!on) { nowLabel.setText("<html><span style='color:#7D8FA3'>Click a call or talkgroup to control it</span></html>"); return; }
         favBtn.setText(t.favorite ? "Unfavorite" : "Favorite");
         muteBtn.setText(t.muted ? "Unmute" : "Mute");
-        nowLabel.setText("<html><span style='color:#00E5FF;font-size:15px'>" + esc(t.displayName()) + "</span><br><span style='color:#FFB300'>TG " + t.decimal +
+        nowLabel.setText("<html><span style='color:#00E5FF;font-size:15px'>" + esc(t.displayName()) + "</span><br><span style='color:#FFB300'>TG " + esc(t.idText()) +
                 "</span> <span style='color:#7D8FA3'>" + esc(t.category) + (t.tag.isBlank() ? "" : " \u00b7 " + esc(t.tag)) + "</span></html>");
     }
 
@@ -1068,11 +1182,11 @@ public class MonitorPage extends JPanel {
             add(l, BorderLayout.CENTER); add(cnt, BorderLayout.EAST);
         }
         public Component getListCellRendererComponent(JList<? extends Talkgroup> list, Talkgroup t, int i, boolean sel, boolean foc) {
-            setBackground(sel ? new Color(0x0D3B4A) : i % 2 == 0 ? Theme.PANEL : new Color(0x141C27));
+            setBackground(sel ? new Color(0x0D3B4A) : i % 2 == 0 ? Theme.PANEL : Theme.ALT);
             a.setText((t.favorite ? "\u2605 " : "") + t.displayName() + (t.muted ? "  (muted)" : ""));
             a.setForeground(t.muted ? Theme.DIM : t.favorite ? Theme.AMBER : Theme.CYAN);
             long ago = (System.currentTimeMillis() - t.lastHeard) / 1000;
-            b.setText("TG " + t.decimal + "  \u00b7  " + (t.category.isBlank() ? "" : t.category + "  \u00b7  ") + ScannerDisplay.ago(ago));
+            b.setText("TG " + t.idText() + "  \u00b7  " + (t.category.isBlank() ? "" : t.category + "  \u00b7  ") + ScannerDisplay.ago(ago));
             cnt.setText(t.calls + "\u00d7");
             cnt.setForeground(Theme.GREEN);
             return this;

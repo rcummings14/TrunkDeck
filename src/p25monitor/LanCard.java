@@ -364,6 +364,8 @@ final class LanCard {
             s.signalDb = db;
             s.signalBars = SignalMeter.bars(db);
             s.signalText = SignalMeter.text(db);
+            SignalMeter.Health h = eng.controlSignalStatus().health();
+            s.signalHealth = h == SignalMeter.Health.NONE ? "" : h.name().toLowerCase(java.util.Locale.ROOT);
         }
         if (onCall || s.hang) {
             if (cur != null) paintCall(s, cur, sys);

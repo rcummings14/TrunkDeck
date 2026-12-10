@@ -85,6 +85,9 @@ public class SystemsPage extends JPanel {
         fromRr.addActionListener(e -> RrWizard.open(f, null));
         rrRefresh.setToolTipText("Download this system's talkgroups and sites again: new and renamed talkgroups are merged, your own settings are kept, nothing is deleted");
         rrRefresh.addActionListener(e -> { if (editing != null && editing.rrSid > 0) RrWizard.open(f, editing); });
+        JButton find = MainFrame.button("Find systems near me…", Theme.Glyph.SEARCH, Theme.CYAN);
+        find.setToolTipText("Sweep the radio bands with a dongle for control channels nearby, name each one and set it up");
+        find.addActionListener(e -> FinderDialog.open(f));
         JButton add = MainFrame.button("New system", Theme.Glyph.PLUS, Theme.GREEN);
         JButton preset = MainFrame.button("Add preset", Theme.Glyph.SYSTEMS, Theme.CYAN);
         JButton dup = MainFrame.button("Duplicate", Theme.Glyph.PLUS, Theme.DIM);
@@ -93,7 +96,7 @@ public class SystemsPage extends JPanel {
         preset.addActionListener(e -> addPreset());
         dup.addActionListener(e -> { if (editing != null) { RadioSystem c = copy(editing); c.name = editing.name + " (copy)"; addSystem(c); } });
         del.addActionListener(e -> deleteSystem());
-        tools.add(fromRr); tools.add(rrRefresh); tools.add(add); tools.add(preset); tools.add(dup); tools.add(del);
+        tools.add(fromRr); tools.add(find); tools.add(rrRefresh); tools.add(add); tools.add(preset); tools.add(dup); tools.add(del);
         head.add(tools, BorderLayout.CENTER);
         add(head, BorderLayout.NORTH);
 
@@ -746,7 +749,7 @@ public class SystemsPage extends JPanel {
         s.rrSid = o.rrSid; s.rrSites = o.rrSites; s.rrUpdated = o.rrUpdated; s.rrSeen = o.rrSeen;
         for (Talkgroup t : o.talkgroups) {
             Talkgroup n = new Talkgroup();
-            n.decimal = t.decimal; n.alphaTag = t.alphaTag; n.mode = t.mode; n.description = t.description; n.tag = t.tag; n.category = t.category;
+            n.decimal = t.decimal; n.rangeEnd = t.rangeEnd; n.alphaTag = t.alphaTag; n.mode = t.mode; n.description = t.description; n.tag = t.tag; n.category = t.category;
             n.favorite = t.favorite; n.muted = t.muted; n.touchMuted = t.touchMuted; n.record = t.record; n.priority = t.priority; n.color = t.color; n.streams.addAll(t.streams);
             s.talkgroups.add(n);
         }

@@ -11,6 +11,7 @@ import java.util.List;
 public class HelpPage extends JPanel {
     final MainFrame f;
     final JLabel engineOk = new JLabel(), codecOk = new JLabel(), sysOk = new JLabel();
+    JLabel profileLbl;
 
     HelpPage(MainFrame f) {
         super(new BorderLayout(12, 10));
@@ -54,6 +55,7 @@ public class HelpPage extends JPanel {
         tools.add(tl, BorderLayout.CENTER);
         left.addCard(check);
         if (f.lanCard != null) left.addCard(f.lanCard.panel());
+        left.addCard(thisWindow());
         left.addCard(tools);
         JScrollPane ls = new JScrollPane(left) {
             @Override public Dimension getPreferredSize() { return new Dimension(Layouts.s(470), super.getPreferredSize().height); }
@@ -77,6 +79,36 @@ public class HelpPage extends JPanel {
         guide.add(sp, BorderLayout.CENTER);
         add(guide, BorderLayout.CENTER);
         SwingUtilities.invokeLater(() -> ep.setCaretPosition(0));
+    }
+
+    /** This window's profile. The card title is already the NORTH slot, so the body goes in CENTER. */
+    JPanel thisWindow() {
+        JPanel card = MainFrame.card("This window");
+        JPanel body = new JPanel(new BorderLayout(0, 8));
+        body.setOpaque(false);
+        profileLbl = new JLabel();
+        profileLbl.setForeground(Theme.TEXT);
+        showProfile();
+        JPanel buttons = new JPanel(new GridLayout(0, 1, 0, 6));
+        buttons.setOpaque(false);
+        JButton rename = MainFrame.button("Rename this profile", null, Theme.CYAN);
+        rename.setHorizontalAlignment(SwingConstants.LEFT);
+        rename.addActionListener(e -> f.renameProfile());
+        JButton copy = MainFrame.button("Save a copy for another window", null, Theme.CYAN);
+        copy.setHorizontalAlignment(SwingConstants.LEFT);
+        copy.addActionListener(e -> f.saveProfileCopy());
+        buttons.add(rename);
+        buttons.add(copy);
+        body.add(profileLbl, BorderLayout.NORTH);
+        body.add(buttons, BorderLayout.CENTER);
+        card.add(body, BorderLayout.CENTER);
+        return card;
+    }
+
+    void showProfile() {
+        if (profileLbl == null) return;
+        String name = MonitorPage.esc(f.app.profileLabel());
+        profileLbl.setText("<html>Profile <b>" + name + "</b>. This window's systems, settings, and dongle choices stay with this profile. Each window still needs its own dongle.</html>");
     }
 
     void refresh() {
@@ -232,7 +264,8 @@ public class HelpPage extends JPanel {
                 "<li>If the display stays on <b>SCANNING</b> and the call log stops after a long run, TrunkDeck restarts the RTL-SDR stream by itself. When it cannot, the status line says <b>USB STREAM STOPPED</b>. " +
                 "A diagnostic log is kept in the settings folder: <b>logs\\trunkdeck.log</b> on Windows (<b>%APPDATA%\\TrunkDeck\\logs\\trunkdeck.log</b>) and <b>logs/trunkdeck.log</b> on Linux (<b>~/.trunkdeck/logs/trunkdeck.log</b>). " +
                 "It rotates (trunkdeck.log, then trunkdeck.1.log and trunkdeck.2.log). Passwords, keys, home paths and IP addresses are not written. " +
-                "The on-screen engine log (Show engine log) is only the last 800 lines and is not saved.</li></ul>" +
+                "The on-screen engine log (Show engine log) is only the last 800 lines and is not saved.</li>" +
+                "<li><b>Profiles</b>: each open window is its own profile. Its systems, settings, and the dongle choices on the Engine page stay with that profile. Open TrunkDeck again to pick a profile or create one. A profile that is already open in another window cannot be opened again. Click the profile name at the top to rename this profile or save a copy for another window. Each window still needs its own dongle.</li></ul>" +
                 "</body></html>";
     }
 }

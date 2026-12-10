@@ -30,20 +30,25 @@ final class PpmCalibrator extends JDialog {
     /** The receiver being calibrated: how to open it at PPM 0, describe it, and save its PPM. */
     abstract static class Target {
         final String label;
+        final String key;
         final int ppm;
         final double rate;
-        Target(String label, int ppm, double rate) { this.label = label; this.ppm = ppm; this.rate = rate; }
+        Target(String label, String key, int ppm, double rate) {
+            this.label = label; this.key = key == null ? "" : key; this.ppm = ppm; this.rate = rate;
+        }
         /** Opens the receiver with no PPM correction, ready to tune and start. */
         abstract IqSource open() throws Exception;
         abstract String describe(IqSource s);
         abstract void savePpm(App app, int ppm);
         /** Preview and tests: nothing is opened, the caller feeds the meter. */
         boolean preview() { return false; }
+        /** What the other windows should hide while this popup has the receiver. */
+        String claimLine() { return key; }
     }
 
     static Target rtl(App app, RtlSdr.Info d) {
         NativeEngine.TunerSettings ts = NativeEngine.TunerSettings.load(app.settings, d.key());
-        return new Target(d.label(), ts.ppm, RATE) {
+        return new Target(d.label(), d.index < 0 ? "" : d.key(), ts.ppm, RATE) {
             IqSource open() throws Exception {
                 RtlSdr r = new RtlSdr(d);
                 r.setSampleRate(RATE);
@@ -54,12 +59,13 @@ final class PpmCalibrator extends JDialog {
             String describe(IqSource s) { return d.label() + "  " + ((RtlSdr) s).tunerName() + "  gain " + (ts.gainTenths < 0 ? "auto" : ts.gainTenths / 10.0 + " dB"); }
             void savePpm(App app, int v) { NativeEngine.TunerSettings t = NativeEngine.TunerSettings.load(app.settings, d.key()); t.ppm = v; t.save(app.settings, d.key()); }
             boolean preview() { return d.index < 0; }
+            String claimLine() { return Profiles.rtlClaimLine(key, d.index); }
         };
     }
 
     static Target soapy(App app, SoapySdr.Info d) {
         NativeEngine.SoapySettings ss = NativeEngine.SoapySettings.load(app.settings, d.key(), d.driver);
-        return new Target(d.tagged(), ss.ppm, SOAPY_RATE) {
+        return new Target(d.tagged(), d.key(), ss.ppm, SOAPY_RATE) {
             IqSource open() {
                 SoapySdr r = new SoapySdr(d);
                 r.open(SOAPY_RATE, ss.gain, 0, ss.biasTee, ss.antenna);
@@ -294,9 +300,16 @@ final class PpmCalibrator extends JDialog {
         NativeEngine ne = f.nativeEngine;
         boolean paused = ne.isRunning() && ne.mode() == NativeEngine.Mode.RTL;   // RTL mode = real receivers of every kind
         if (paused) { ne.log("Pausing to calibrate PPM on " + d.label); ne.stop(true); }   // feeds stay connected
-        PpmCalibrator c = new PpmCalibrator(f, f.app, d, refs(f.app.current));
-        c.setVisible(true);   // modal: returns when it closes
-        c.shutdown();
+        boolean claim = !d.preview() && d.key != null && !d.key.isBlank() && f.app != null && f.app.profile != null;
+        if (claim) Profiles.setOpenTuners(f.app.profile, List.of(d.claimLine()));
+        PpmCalibrator c = null;
+        try {
+            c = new PpmCalibrator(f, f.app, d, refs(f.app.current));
+            c.setVisible(true);   // modal: returns when it closes
+        } finally {
+            if (c != null) c.shutdown();
+            if (claim) Profiles.setOpenTuners(f.app.profile, List.of());
+        }
         if (c.saved) { ne.log("PPM for " + d.label + " set to " + c.savedPpm + " (calibration)"); f.toast("PPM for " + d.label + " set to " + c.savedPpm + "."); }
         if (paused) { f.startMonitoring(); if (!f.running()) ne.stop(); }
         if (after != null) after.run();

@@ -28,6 +28,46 @@ public final class SignalMeter {
     public static final String EXPLAIN = WHAT
             + " The number is the level in dB (higher is stronger). A dash means this receiver is not reporting a signal level.";
 
+    /** Meter colour: green good, yellow weak, red a problem (clipping, overload, off frequency); NONE = no reading. */
+    public enum Health { NONE, GOOD, WEAK, BAD }
+    /** The colour and, for the tooltip, why. */
+    public record Status(Health health, String why) {}
+
+    /** Below this the control channel is weak (yellow). */
+    public static final double WEAK_DB = -55;
+    /** Above this the channel itself is overloading the receiver. */
+    public static final double HOT_DB = -3;
+    /** Fraction of I/Q samples at the ADC's limits that counts as clipping. */
+    public static final double CLIP = 0.005;
+    /** Carrier this far from where the receiver expects it: the PPM is wrong. */
+    public static final double OFF_HZ = 1500;
+
+    /**
+     * Meter colour from the control channel's level, the receiver's clipping ({@code clip}: fraction of samples,
+     * 0 when the receiver doesn't report it) and the measured carrier offset in Hz (NaN when not known).
+     * Problems win over weakness: a clipping receiver can read weak and strong at once.
+     */
+    public static Status status(double db, double clip, double offsetHz) { return status(db, clip, offsetHz, false); }
+
+    /**
+     * As above, with {@code clean}: the control channel is locked and decoding with few bit errors. Then clipping, a
+     * very strong signal or an offset is not hurting anything (a receiver next to the tower), so the meter stays
+     * green and the tooltip says what it sees.
+     */
+    public static Status status(double db, double clip, double offsetHz, boolean clean) {
+        if (!available(db)) return new Status(Health.NONE, "");
+        if (clean && (clip > CLIP || db > HOT_DB))
+            return new Status(Health.GOOD, String.format(Locale.ROOT, "Green: very strong signal (%s) but decoding cleanly. If calls start showing errors, "
+                    + "a 10-20 dB inline attenuator helps more than less gain.", clip > CLIP ? String.format(Locale.ROOT, "%.0f %% of samples clipping", 100 * clip) : String.format(Locale.ROOT, "%.0f dB", db)));
+        if (clean && !Double.isNaN(offsetHz) && Math.abs(offsetHz) > OFF_HZ)
+            return new Status(Health.GOOD, String.format(Locale.ROOT, "Green: decoding cleanly, %.1f kHz off frequency (corrected automatically; Calibrate on the Engine page fixes it for good).", offsetHz / 1000));
+        if (clip > CLIP) return new Status(Health.BAD, String.format(Locale.ROOT, "Red: %.1f %% of samples are clipping - the gain is too high. Lower it, or turn on Adjust gain automatically (Engine page).", 100 * clip));
+        if (db > HOT_DB) return new Status(Health.BAD, String.format(Locale.ROOT, "Red: the signal is overloading the receiver (%.0f dB) - lower the gain.", db));
+        if (!Double.isNaN(offsetHz) && Math.abs(offsetHz) > OFF_HZ) return new Status(Health.BAD, String.format(Locale.ROOT, "Red: %.1f kHz off frequency - check the dongle's PPM (Engine page, Calibrate).", offsetHz / 1000));
+        if (db < WEAK_DB) return new Status(Health.WEAK, "Yellow: weak signal - raise the gain, or improve the antenna or its placement.");
+        return new Status(Health.GOOD, "Green: good signal.");
+    }
+
     /** True when {@code db} is a real level. NaN and infinities are "not reporting". */
     public static boolean available(double db) { return !Double.isNaN(db) && !Double.isInfinite(db); }
 

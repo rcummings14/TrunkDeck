@@ -212,7 +212,8 @@ public final class AirspyR2 implements IqSource {
             MemorySegment ctx = ctxp.get(ValueLayout.ADDRESS, 0);
             try {
                 MemorySegment listp = a.allocate(ValueLayout.ADDRESS);
-                long n = (long) u.getDeviceList.invoke(ctx, listp);
+                long n;
+                synchronized (LibUsb.DEVICE_LIST) { n = (long) u.getDeviceList.invoke(ctx, listp); }
                 if (n < 0) throw new IllegalStateException("libusb_get_device_list failed: " + u.error((int) n));
                 MemorySegment list = listp.get(ValueLayout.ADDRESS, 0).reinterpret(8 * (n + 1));
                 MemorySegment desc = a.allocate(18, 8);
@@ -314,7 +315,8 @@ public final class AirspyR2 implements IqSource {
         ctx = ctxp.get(ValueLayout.ADDRESS, 0);
         try (Arena a = Arena.ofConfined()) {
             MemorySegment listp = a.allocate(ValueLayout.ADDRESS);
-            long n = (long) u.getDeviceList.invoke(ctx, listp);
+            long n;
+            synchronized (LibUsb.DEVICE_LIST) { n = (long) u.getDeviceList.invoke(ctx, listp); }
             MemorySegment list = listp.get(ValueLayout.ADDRESS, 0).reinterpret(8 * (Math.max(0, n) + 1));
             MemorySegment desc = a.allocate(18, 8);
             int idx = 0, lastErr = LibUsb.ERROR_NOT_FOUND;

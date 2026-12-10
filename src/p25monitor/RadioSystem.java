@@ -440,9 +440,20 @@ public class RadioSystem {
         return out;
     }
 
-    public Talkgroup find(int tg) {
-        for (Talkgroup t : talkgroups) if (t.decimal == tg) return t;
+    /** The row whose number is exactly {@code tg}. A range that merely contains {@code tg} does not count. */
+    public Talkgroup exact(int tg) {
+        for (Talkgroup t : talkgroups) if (t != null && t.decimal == tg) return t;
         return null;
+    }
+
+    /**
+     * The row for this ID. An exact number wins. On DMR, otherwise the narrowest range that contains it.
+     * Other systems match an exact number only, even if a row has a range end stored.
+     */
+    public Talkgroup find(int tg) {
+        Talkgroup hit = exact(tg);
+        if (hit != null || !dmr()) return hit;
+        return Talkgroup.narrowestRange(talkgroups, tg);
     }
 
     // ---------------- persistence ----------------

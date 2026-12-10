@@ -305,26 +305,43 @@ public final class SoapySdr implements IqSource {
         public String toString() { return tagged(); }
     }
 
-    /** Receivers of all four kinds; each driver is asked separately and given at most timeoutMs. */
+    /** Receivers of all four kinds. Each driver is asked on its own and given at most timeoutMs.
+     *  One driver at a time: HackRF, LimeSDR and USRP call libusb_get_device_list on TrunkDeck's
+     *  libusb, and that call crashes if two threads run it together. The USRP driver still searches
+     *  from its own threads, so Windows skips that search unless -Dtrunkdeck.soapyUhd=true. */
     public static List<Info> list() { return list(Long.getLong("trunkdeck.soapyFindMs", 8000)); }
 
+    /** One engine-log note for the Windows USRP skip. */
+    static volatile boolean uhdSkipNoted;
+
     public static List<Info> list(long timeoutMs) {
-        Lib l = lib();
-        Map<SoapyDriver, Module> m = modules();
-        List<Info> out = new ArrayList<>();
-        ExecutorService ex = Executors.newCachedThreadPool(r -> { Thread t = new Thread(r, "soapy-find"); t.setDaemon(true); return t; });
-        try {
-            Map<SoapyDriver, Future<List<Info>>> f = new EnumMap<>(SoapyDriver.class);
-            for (SoapyDriver d : SoapyDriver.values()) if (m.containsKey(d) && m.get(d).ok()) f.put(d, ex.submit(() -> { try { return find(l, d); } catch (Throwable t) { throw new Exception(t); } }));
-            long end = System.currentTimeMillis() + timeoutMs;
-            for (var e : f.entrySet()) {
-                try { out.addAll(e.getValue().get(Math.max(1, end - System.currentTimeMillis()), TimeUnit.MILLISECONDS)); }
-                catch (TimeoutException t) { driverLog.add(e.getKey().product + ": searching for receivers took longer than " + timeoutMs / 1000 + " s - skipped"); }
-                catch (Exception t) { driverLog.add(e.getKey().product + ": searching for receivers failed: " + t.getCause()); }
-            }
-        } finally { ex.shutdown(); }
-        lastFound = out;
-        return out;
+        synchronized (LibUsb.DEVICE_LIST) {
+            Lib l = lib();
+            Map<SoapyDriver, Module> m = modules();
+            List<Info> out = new ArrayList<>();
+            ExecutorService ex = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "soapy-find"); t.setDaemon(true); return t; });
+            try {
+                for (SoapyDriver d : SoapyDriver.values()) {
+                    if (!m.containsKey(d) || !m.get(d).ok()) continue;
+                    if (d == SoapyDriver.UHD && WIN && !Boolean.getBoolean("trunkdeck.soapyUhd")) {
+                        if (!uhdSkipNoted) {
+                            uhdSkipNoted = true;
+                            driverLog.add("Ettus USRP search skipped on Windows; it crashes libusb. -Dtrunkdeck.soapyUhd=true searches anyway");
+                        }
+                        continue;
+                    }
+                    Future<List<Info>> f = ex.submit(() -> { try { return find(l, d); } catch (Throwable t) { throw new Exception(t); } });
+                    try { out.addAll(f.get(Math.max(1, timeoutMs), TimeUnit.MILLISECONDS)); }
+                    catch (TimeoutException t) {
+                        driverLog.add(d.product + ": searching for receivers took longer than " + timeoutMs / 1000 + " s - skipped");
+                        try { f.get(); } catch (Exception ignored) {}   // the native search is still inside libusb; wait before the next driver
+                    }
+                    catch (Exception t) { Throwable c = t.getCause(); driverLog.add(d.product + ": searching for receivers failed: " + (c == null ? t : c)); }
+                }
+            } finally { ex.shutdown(); }
+            lastFound = out;
+            return out;
+        }
     }
 
     static volatile List<Info> lastFound;

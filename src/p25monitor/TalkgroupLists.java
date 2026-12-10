@@ -105,6 +105,7 @@ public final class TalkgroupLists {
      * name that is already set); a blank never erases one. Favorite, mute and record stay on if either copy has them.
      * A priority other than 100 replaces the stored one, so a default 100 does not wipe a priority the user set.
      * Stream assignments are combined. New rows are copies, so two lists never share a row by accident.
+     * A range end is copied onto a new row. On a row that is already there, a range updates the end and a single ID leaves it.
      *
      * @return {@code {added, updated}}
      */
@@ -133,6 +134,7 @@ public final class TalkgroupLists {
                 if (n.priority != 100) old.priority = n.priority;
                 if (n.color != null && !n.color.isBlank()) old.color = TalkgroupColors.store(n.color);
                 if (n.streams != null) old.streams.addAll(n.streams);
+                if (n.isRange()) old.rangeEnd = n.rangeEnd;
                 if (n.lastHeard > old.lastHeard) old.lastHeard = n.lastHeard;
                 if (n.calls > old.calls) old.calls = n.calls;
                 updated++;

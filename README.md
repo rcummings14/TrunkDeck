@@ -16,7 +16,82 @@ If TrunkDeck is useful to you, you can support it here: [https://paypal.me/Trunk
 
 ## What's new in 1.7.6 beta
 
-This is a beta. It starts from the current 1.7.5 release. TrunkDeck 1.7.5 stays the regular release. There are no feature changes yet.
+**Profiles.** This beta is for keeping more than one setup and running them at the same time. Each window is
+its own profile: its own systems, its own settings, and its own dongles. Two windows stay open together, and
+each one uses the sticks you gave it. TrunkDeck 1.7.5 stays the regular release. Your existing settings stay
+the usual profile. Installing this beta does not erase your systems, talkgroups, settings, or recordings.
+
+One profile, when no other window has it open, opens on its own. Open TrunkDeck again, or open it when more
+than one profile is saved, and **Open a profile** asks which one this window should use. Each row shows the
+profile name and the dongles it uses, or "already open in another window". **Open** works only for a profile
+that is free. Double-click a free row to open it. Two windows cannot open the same profile.
+
+**New profile** asks for a name, then **Dongles for this profile**. TrunkDeck looks for the dongles that are
+plugged in. The free ones start checked, as Auto. Uncheck a dongle to leave it Off. START leaves an Off
+dongle closed, so another window can use it. A dongle another window already has open is a note, naming that
+window, and it stays there until that window is stopped. You can set it on the Engine page after. If nothing
+is plugged in, the profile is still saved. Choose the dongles on the Engine page once a stick is plugged in.
+
+The window title is the profile name. At the top, **PROFILE** shows that name. Click it for **Rename this
+profile** or **Save a copy for another window**. Setup & Help has the same save-a-copy button. A copy asks
+for a name, then the same dongle list. A checked dongle keeps the role it already had. An unchecked dongle
+is Off. TrunkDeck says the copy was saved. Open TrunkDeck again and pick it.
+
+Each window still listens to one system. To hear a second system at the same time, save a copy, open that
+copy in another window, select the other system there, and give that window its own dongle. You can change
+dongles later on the Engine page. A role, PPM, or bias-T change is saved and takes effect after you press
+STOP, then START. Gain still applies while you are monitoring.
+
+A tuner another window has open (monitoring, Find systems near me, or PPM calibration) is hidden from this
+window's tuner list, from Find systems near me, and from the dongle chooser, and this window will not open
+it. It comes back when that window is stopped. This window still shows the tuners it is using. A stopped
+window does not hide its dongles. In use means the dongle is actually open.
+
+Also in this beta:
+
+* **Find systems near me.** On the Systems page, TrunkDeck steps one RTL-SDR across the public-safety bands,
+  finds the control channels that stay on, and names each one (P25, Phase 2, DMR, NXDN, EDACS, Motorola Type II,
+  or Yaesu Fusion). With a saved RadioReference account it looks them up. Monitoring pauses while it searches.
+  **Add selected system** is available when there is a RadioReference match, or when the signal is P25, Phase 2,
+  or Motorola Type II. Those three can be set up from the control channel alone, and talkgroups are learned as
+  they are heard. DMR, NXDN, EDACS, and Yaesu Fusion are named when heard, and cannot be added from a frequency alone.
+* **Colored signal meter.** The control-channel meter turns green when the signal is good, yellow when it is
+  weak, and red when the gain is too high, the receiver is overloaded, or the dongle is off frequency. Point at
+  the meter to see why, including how far off frequency it is. A meter with no reading stays amber. The
+  home-network page uses the same colors.
+* **Page background.** On the Monitor page, **Background** sets the color behind every page, card, and table.
+  The choices are Midnight blue (standard), Pure black, Charcoal grey, Navy, Forest green, Dark red, Plum, and
+  Custom colour. A custom colour is kept dark enough to read. The choice is saved with this profile.
+* **Lines.** On the Monitor page, **Lines** sets the thin lines around each card and table. Match background
+  follows the page colour. White, or Custom colour, stays when you change the background. A colour you pick
+  for the lines is not darkened. In Advanced view the Control channel and Activity boxes fill with the page
+  colour and use the same line around the edge. The green, yellow, and red signal bars are not these lines.
+* **Live RTL-SDR gain.** Gain on the Engine page applies at once while you are monitoring, and again each
+  time TrunkDeck tunes, so it does not fall back to automatic. PPM, the role (auto, control, voice, or off),
+  and bias-T are saved and take effect after you press STOP, then START. Bias-T powers an LNA through the
+  antenna jack (RTL-SDR Blog v3 or v4 only).
+* **Font size.** The live call log has a Font setting from 9 to 24. The alpha tag stays one point larger.
+  The active calls list has its own Font setting, the same range, and the alias stays one point larger.
+  12 is the size TrunkDeck has always used.
+* **Motorola Type II voice mode.** The grant says whether the voice is analog FM or P25. When an update does
+  not say, TrunkDeck uses that talkgroup's last known mode, or else the mode most grants on this system have
+  had. When none of those say, both P25 and analog FM are tried until one is heard. A VHF or UHF system still
+  needs its band plan typed in on the Systems page (the Unitrunker rows: base frequency, spacing, and offset).
+  TrunkDeck does not fill those rows in. Save them, then restart.
+* **DMR calls.** While a DMR signal stays in sync, TrunkDeck holds its frequency correction through the short
+  gap between voice bursts. Clear voice still plays when the link control never decodes. Encrypted audio stays
+  silent. A DMR voice call is listed as soon as the talkgroup is known. TrunkDeck does not wait for a second
+  confirmation. A privacy (PI) header at the start of a call does not by itself mean the voice is encrypted.
+  The call plays unless that header says it is encrypted.
+* **DMR talkgroup ranges.** On a DMR system, Add on the Talkgroups page takes one talkgroup number, or a range
+  such as 100-199. You can type 100-199 or 100..199, and a long dash works too. If the high number is first,
+  the ends are swapped. The Decimal and Hex columns show both ends. One exact ID in the list still wins over a
+  range that contains it, and the ID that was heard is the one shown on the call. On any other kind of system
+  a range is refused. A CSV export has a To column at the end. Leave To blank for one ID, or put the last ID
+  of the range.
+* **Ettus USRP on Windows.** TrunkDeck still loads the USRP driver, but it does not search for a USRP, because
+  that search crashes. SDRplay, HackRF, and LimeSDR are still searched. RTL-SDR and Airspy are unchanged. To
+  search for a USRP anyway, start TrunkDeck with `-Dtrunkdeck.soapyUhd=true`.
 
 ## What's new in 1.7.5
 

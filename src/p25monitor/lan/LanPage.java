@@ -50,6 +50,7 @@ final class LanPage {
   .sig { display: inline-flex; align-items: flex-end; gap: 6px; margin-left: 12px; }
   .sig i { width: 5px; height: 11px; background: rgba(220,230,240,.28); display: inline-block; }
   .sig i.on { background: #FF8C1A; }
+  .sig i.on.good { background: #2BFF88; } .sig i.on.weak { background: #FFC21A; } .sig i.on.bad { background: #FF4D5E; }
   .sig b { color: var(--freq, #DCE6F0); font-size: 12px; font-weight: 700; }
   .big { position: relative; z-index: 1; font-family: "TrunkDeck Name", "TrunkDeck UI", sans-serif; font-weight: 700;
     font-size: clamp(36px, 5.4vw, 68px); letter-spacing: .01em; font-style: normal;
@@ -247,13 +248,13 @@ function cssColors(c) {
   set('--labbar', c.labelbar, 'transparent');
 }
 
-function bars(n, text, show) {
+function bars(n, text, show, health) {
   const host = $('sig');
   host.replaceChildren();
   if (!show) return;
   for (let i = 0; i < 8; i++) {
     const el = document.createElement('i');
-    if (i < (n || 0)) el.className = 'on';
+    if (i < (n || 0)) el.className = health ? 'on ' + health : 'on';
     host.append(el);
   }
   const b = document.createElement('b');
@@ -342,7 +343,7 @@ function paint(s) {
   $('sys').textContent = sys.toUpperCase();
   $('cc').textContent = s.control || '';
   const conv = !!s.conventional;
-  bars(s.signalBars, s.signalText, on);
+  bars(s.signalBars, s.signalText, on, s.signalHealth);
   const big = $('big');
   if (!on && left > 0) showStill(big, 'idle', 'STARTING IN ' + left);
   else if (!on) showStill(big, 'idle', (s.engine || 'STOPPED').toUpperCase());
