@@ -11,7 +11,7 @@ It talks to your Airspy R2, Airspy Mini and RTL-SDR dongles directly. No other r
 receivers (1.7.0, **untested**) need the free SoapySDR drivers installed - see *Supported receivers*.
 
 **New in 1.7.6 beta – each window is its own profile**
-**Profiles** are what this beta is for: keep more than one setup and run them at the same time. Each window is its own profile, with its own systems, its own settings, and its own dongles. Two windows stay open together, and each one uses the sticks you gave it. This is a beta. TrunkDeck 1.7.5 stays the regular release. Your existing settings stay the usual profile. Installing this beta does not erase your systems, talkgroups, settings, or recordings.
+**Profiles** are what this beta is for: keep more than one setup and run them at the same time. Each window is its own profile, with its own systems, its own settings, and its own dongles. Two windows stay open together, and each one uses the sticks you gave it. Thanks to Tim for the idea. This is a beta. TrunkDeck 1.7.5 stays the regular release. Your existing settings stay the usual profile. Installing this beta does not erase your systems, talkgroups, settings, or recordings.
 
 One profile, when no other window has it open, opens on its own. Open TrunkDeck again, or open it when more than one profile is saved, and **Open a profile** asks which one this window should use. Each row shows the profile name and the dongles it uses, or "already open in another window". **Open** works only for a profile that is free. Double-click a free row to open it. Two windows cannot open the same profile.
 

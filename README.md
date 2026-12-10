@@ -18,7 +18,7 @@ If TrunkDeck is useful to you, you can support it here: [https://paypal.me/Trunk
 
 **Profiles.** This beta is for keeping more than one setup and running them at the same time. Each window is
 its own profile: its own systems, its own settings, and its own dongles. Two windows stay open together, and
-each one uses the sticks you gave it. TrunkDeck 1.7.5 stays the regular release. Your existing settings stay
+each one uses the sticks you gave it. Thanks to Tim for the idea. TrunkDeck 1.7.5 stays the regular release. Your existing settings stay
 the usual profile. Installing this beta does not erase your systems, talkgroups, settings, or recordings.
 
 One profile, when no other window has it open, opens on its own. Open TrunkDeck again, or open it when more
