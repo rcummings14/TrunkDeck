@@ -1003,8 +1003,8 @@ public class MonitorPage extends JPanel {
             var v = rows.get(r);
             return switch (c) {
                 case 0 -> v.onSpeaker ? "▶" : v.recording ? "●" : "";
-                case 1 -> String.valueOf(v.tg);
-                case 2 -> v.alias.isEmpty() ? tgFor(v.tg).displayName() : v.alias;
+                case 1 -> v.tg < 0 ? "" : String.valueOf(v.tg);
+                case 2 -> !v.alias.isEmpty() ? v.alias : v.tg < 0 ? "" : tgFor(v.tg).displayName();
                 case 3 -> String.format(Locale.ROOT, "%.5f", v.mhz) + (v.slot > 0 ? " TS" + v.slot : "");
                 case 4 -> v.tuner;
                 case 5 -> v.state + (v.onSpeaker && !v.audible && !v.state.equals("HANG") ? " (SPEAKER)" : "");

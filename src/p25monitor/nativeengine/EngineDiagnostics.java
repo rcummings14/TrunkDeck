@@ -159,6 +159,10 @@ final class EngineDiagnostics {
             if (c.ended || !c.eligible) continue;
             CallView v = new CallView();
             v.id = c.id; v.tg = c.tg; v.src = Math.max(0, c.src); v.alias = c.alias(); v.mhz = c.freq / 1e6; v.durationMs = now - c.start; v.tuner = c.tuner == null ? "-" : "T" + c.tuner.id;
+            if (c.ev != null && "Analog FM".equals(c.ev.protocol)) {
+                v.tg = -1;
+                if (v.alias.isEmpty() && c.ev.to != null) v.alias = c.ev.to;
+            }
             v.onSpeaker = c == spk; v.audible = e.speaker.audible(c);
             v.encrypted = c.encrypted; v.emergency = c.emergency; v.slot = c.phase2 && c.slot >= 0 ? c.slot + 1 : 0;
             boolean live = c.vd != null || (c.conventional && c.voiceFrames > 0 && now - c.lastVoice < 1500);

@@ -32,9 +32,19 @@ public final class CallHistoryTests {
         String line = CallHistory.line(row);
         check(line.startsWith("2026-11-19,16:22:05,\"Example County, North\",P25,2001,\"FIRE \"\"DISPATCH\"\"\",Fire,"), "commas and quotes are quoted for Excel: " + line);
 
-        CallEvent analog = new CallEvent(); analog.protocol = "Analog FM"; analog.event = "Analog Call"; analog.to = "Fire"; analog.talkgroup = 0; analog.frequencyMHz = 155.37;
+        CallEvent analog = new CallEvent(); analog.protocol = "Analog FM"; analog.event = "Analog Call"; analog.to = "Fire"; analog.talkgroup = -1; analog.frequencyMHz = 155.37;
         analog.receivedAt = e.receivedAt;
-        check(CallHistory.fields(analog, null, s)[5].equals("Fire") && CallHistory.fields(analog, null, s)[10].isEmpty(), "an analog call is named after its channel; no length until it ends");
+        String[] af = CallHistory.fields(analog, null, s);
+        check(af[4].isEmpty() && af[5].equals("Fire") && af[10].isEmpty(), "an analog call leaves TG blank and is named after its channel; no length until it ends");
+        ScannerDisplay glass = new ScannerDisplay();
+        glass.onCall(analog, null);
+        check("Fire".equals(glass.alpha) && glass.tgText.isEmpty() && glass.category.isEmpty(), "scanner shows the channel name and leaves the talkgroup line blank");
+        CallEvent digital = new CallEvent(); digital.protocol = "P25"; digital.event = "Group Call"; digital.talkgroup = 2001; digital.to = "2001";
+        glass.onCall(digital, null);
+        check("TG 2001".equals(glass.tgText) && "TALKGROUP 2001".equals(glass.alpha), "a digital call still shows its talkgroup");
+        CallEvent unit = new CallEvent(); unit.protocol = "APCO-25"; unit.event = "Unit to Unit Call"; unit.talkgroup = -1; unit.to = "12345";
+        glass.onCall(unit, null);
+        check("12345".equals(glass.tgText) && "12345".equals(glass.alpha), "a unit-to-unit call still shows the radio it is calling");
 
         Path out = dir.resolve("export.csv");
         CallHistory.write(out, List.of(row, CallHistory.fields(analog, null, s)));
