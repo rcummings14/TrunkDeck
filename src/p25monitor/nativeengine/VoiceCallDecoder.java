@@ -708,7 +708,9 @@ final class VoiceCallDecoder {
             RadioSystem.Channel ch = e.sys == null ? null : e.sys.channelAt(f);
             String name = ch != null && ch.name != null && !ch.name.isBlank() ? ch.name : NativeEngine.mhz(f) + " MHz";
             ev.timestamp = e.ts.format(new Date()); ev.protocol = "Analog FM"; ev.event = "Analog Call";
-            ev.to = name; ev.talkgroup = 0; ev.from = ""; ev.radioId = -1; ev.frequencyMHz = f / 1e6;
+            // Narrowband FM has no talkgroup. -1 is "no talkgroup", so the log leaves the TG column blank.
+            // c.tg stays 0: that is the engine's "no digital ID", and a -1 there would print as a talkgroup.
+            ev.to = name; ev.talkgroup = -1; ev.from = ""; ev.radioId = -1; ev.frequencyMHz = f / 1e6;
             ev.details = "ANALOG FM" + toneText(tone);
             c.ev = ev;
             e.callMap.put("A" + f, c);

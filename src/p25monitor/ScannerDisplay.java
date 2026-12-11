@@ -238,12 +238,22 @@ public class ScannerDisplay extends JComponent {
         boolean sameCall = active && e.talkgroup >= 0 && String.valueOf(e.talkgroup).equals(tgText.replaceAll("\\D", "")) && now - lastActivity < 4000;
         if (!sameCall) { callStart = now; activity[activity.length - 1] += 1; }
         active = true; hang = false; lastActivity = now; shownAt = now;
-        tgText = e.talkgroup >= 0 ? "TG " + e.talkgroup : e.to;
-        alpha = t != null ? t.displayName() : (e.talkgroup >= 0 ? "TALKGROUP " + e.talkgroup : e.to);
-        category = t != null ? t.category : "Not in your list";
-        tag = t != null ? t.tag : "";
-        favorite = t != null && t.favorite;
-        muted = t != null && t.muted;
+        if ("Analog FM".equals(e.protocol)) {
+            // The channel name is the big line. The TG line stays empty: repeating the name, or "TG 0", is wrong.
+            tgText = "";
+            alpha = e.to == null ? "" : e.to;
+            category = "";
+            tag = "";
+            favorite = false;
+            muted = false;
+        } else {
+            tgText = e.talkgroup >= 0 ? "TG " + e.talkgroup : e.to;
+            alpha = t != null ? t.displayName() : (e.talkgroup >= 0 ? "TALKGROUP " + e.talkgroup : e.to);
+            category = t != null ? t.category : "Not in your list";
+            tag = t != null ? t.tag : "";
+            favorite = t != null && t.favorite;
+            muted = t != null && t.muted;
+        }
         radioId = e.radioId;
         radio = e.radioId >= 0 ? String.valueOf(e.radioId) : (e.from.isBlank() ? "-" : e.from);
         freq = e.frequencyMHz > 0 ? String.format(Locale.ROOT, "%.5f", e.frequencyMHz) : "-";

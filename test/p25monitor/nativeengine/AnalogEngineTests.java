@@ -46,6 +46,10 @@ public final class AnalogEngineTests {
         v.onAnalogStart(f, 100.0);
         ActiveCall c = ne.callMap.get("A" + f);
         check(c != null && "Analog FM".equals(c.ev.protocol) && c.ev.to.equals("Fire") && c.ev.details.contains("PL 100.0"), "call named after the channel, tone shown: " + started);
+        check(c != null && c.ev.talkgroup < 0 && c.tg == 0, "an analog call has no talkgroup id");
+        CallView shown = null;
+        for (CallView x : ne.activeCalls()) if (Math.abs(x.mhz - 155.37) < 1e-4) shown = x;
+        check(shown != null && shown.tg < 0 && "Fire".equals(shown.alias), "active calls show the channel name and a blank talkgroup");
         v.onAnalogAudio(f, new float[160]);
         v.onAnalogAudio(f, new float[160]);
         check(c.voiceFrames == 2 && c.pcmLen == 320, "audio is recorded on the call (" + c.pcmLen + " samples)");

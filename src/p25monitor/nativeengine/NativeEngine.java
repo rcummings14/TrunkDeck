@@ -1800,6 +1800,15 @@ public final class NativeEngine {
         return SignalMeter.status(db, clip, off, clean);
     }
 
+    /** Talkgroup text for the status line. Analog FM has no talkgroup, so this is the channel name. */
+    String followLabel(ActiveCall c) {
+        if (c.ev != null && "Analog FM".equals(c.ev.protocol)) {
+            String name = c.ev.to == null ? "" : c.ev.to.trim();
+            return name.isEmpty() ? "" : name;
+        }
+        return (c.conventional ? "" : "TG ") + c.tg;
+    }
+
     /** One line for the UI: what is being heard right now, plus how many other calls are recording. */
     public String nowFollowing() {
         ActiveCall c = speaker.speaker;
@@ -1807,13 +1816,14 @@ public final class NativeEngine {
         String more = others > 0 ? "   (+" + others + " more call" + (others == 1 ? "" : "s") + " decoding)" : "";
         if (c == null) return dec > 0 ? dec + " call" + (dec == 1 ? "" : "s") + " decoding" : "";
         String alias = c.alias().isEmpty() ? "" : " " + c.alias();
+        String who = followLabel(c);
         long[] q = speaker.queueStatus();
         if (q != null) {   // QUEUE: the call being played may be behind live
             boolean late = q[1] >= 1500;
-            return (late ? String.format(java.util.Locale.ROOT, "QUEUED +%d s  ", Math.round(q[1] / 1000.0)) : "NOW HEARING  ") + (c.conventional ? "" : "TG ") + c.tg + alias + "   " + mhz(c.freq) + " MHz"
+            return (late ? String.format(java.util.Locale.ROOT, "QUEUED +%d s  ", Math.round(q[1] / 1000.0)) : "NOW HEARING  ") + who + alias + "   " + mhz(c.freq) + " MHz"
                     + (c.src > 0 ? "   RADIO " + radioLabel(c.src) : "") + (q[0] > 0 ? "   (" + q[0] + " waiting)" : "");
         }
-        return (c.hang ? "HANG  " : c.encrypted ? "ENCRYPTED  " : "NOW HEARING  ") + (c.conventional ? "" : "TG ") + c.tg + alias + "   " + mhz(c.freq) + " MHz" + (c.src > 0 ? "   RADIO " + radioLabel(c.src) : "") + more;
+        return (c.hang ? "HANG  " : c.encrypted ? "ENCRYPTED  " : "NOW HEARING  ") + who + alias + "   " + mhz(c.freq) + " MHz" + (c.src > 0 ? "   RADIO " + radioLabel(c.src) : "") + more;
     }
 
     /** "EXAMPLE UNIT 7 (123456)" from the system's radio names, else the ID. */
@@ -1823,7 +1833,7 @@ public final class NativeEngine {
     void logTalker(ActiveCall c) {
         if (c.src <= 0 || c.src == c.loggedSrc) return;
         c.loggedSrc = c.src;
-        log((c.conventional ? "" : "TG ") + c.tg + (c.alias().isEmpty() ? "" : " (" + c.alias() + ")") + ": radio " + radioLabel(c.src));
+        log(followLabel(c) + (c.alias().isEmpty() ? "" : " (" + c.alias() + ")") + ": radio " + radioLabel(c.src));
     }
 
     public String[][] voiceDiagnostics() { return diag.voiceDiagnostics(); }
