@@ -109,7 +109,8 @@ public class ScannerDisplay extends JComponent {
     public static final Color METER_ON = new Color(0xFF8C1A);
     /** Green good, yellow weak, red a problem. */
     static final Color METER_GOOD = new Color(0x2BFF88), METER_WEAK = new Color(0xFFC21A), METER_BAD = new Color(0xFF4D5E);
-    static final Color METER_OFF = new Color(0xC48A3A);
+    /** Unlit bars. A signal paints those same bars green, yellow, red, or amber. */
+    static final Color METER_OFF = Color.WHITE;
     /** Black, or None: the panel draws no coloured rim and no glow. Standard (null) still uses the theme accent. */
     static boolean silentRim(Color border) {
         if (border == null) return false;

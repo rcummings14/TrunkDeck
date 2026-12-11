@@ -43,6 +43,7 @@ public class NativeTests {
         run("User recordings (private, 1.1.2 capture): breaks and clean spans", () -> { int[] r = p25monitor.nativeengine.LiveTests.recordingsTest(); pass += r[0]; fail += r[1]; });
         run("Live USB path: RtlSdr vs mock dongle (real FFM code)", () -> { int[] r = p25monitor.nativeengine.LiveTests.mockUsbTest(); pass += r[0]; fail += r[1]; });
         run("Display lit until the last audio is heard", () -> { int[] r = DisplayTests.lit(); pass += r[0]; fail += r[1]; });
+        run("Call light ignores a Windows playback buffer longer than 250 ms", () -> { int[] r = DisplayTests.bufferCap(); pass += r[0]; fail += r[1]; });
         for (Runnable extra : EXTRA) extra.run();
         System.out.printf("%n%d checks passed, %d failed (%.1f s)%n", pass, fail, (System.currentTimeMillis() - t0) / 1000.0);
         System.exit(fail > 0 ? 1 : 0);   // a display-timing check leaves an AWT thread running

@@ -62,6 +62,10 @@ window does not hide its dongles. In use means the dongle is actually open.
 
 Also in this beta:
 
+* **Call light.** The blue light stays on while the voice is still coming out of the speakers, then goes out
+  about a quarter second after it stops. Some Windows playback devices report a buffer of minutes. TrunkDeck
+  ignores any report longer than the quarter second it asked for. Sound still plays through the Windows
+  default device.
 * **Find systems near me.** On the Systems page, TrunkDeck steps one RTL-SDR across the public-safety bands,
   finds the control channels that stay on, and names each one (P25, Phase 2, DMR, NXDN, EDACS, Motorola Type II,
   or Yaesu Fusion). With a saved RadioReference account it looks them up. Monitoring pauses while it searches.
@@ -69,7 +73,7 @@ Also in this beta:
   or Motorola Type II. Those three can be set up from the control channel alone, and talkgroups are learned as
   they are heard. DMR, NXDN, EDACS, and Yaesu Fusion are named when heard, and cannot be added from a frequency alone.
 * **Colored signal meter.** The control-channel meter turns green when the signal is good, yellow when it is
-  weak, and red when the gain is too high, the receiver is overloaded, or the dongle is off frequency. Point at
+  weak, and red when the gain is too high, the receiver is overloaded, or the dongle is off frequency. Unlit bars are white, so those colors stand out. Point at
   the meter to see why, including how far off frequency it is. A meter with no reading stays amber. The
   home-network page uses the same colors.
 * **Page background.** On the Monitor page, **Background** sets the color behind every page, card, and table.
