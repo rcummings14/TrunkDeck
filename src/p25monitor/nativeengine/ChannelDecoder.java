@@ -441,6 +441,12 @@ final class ChannelDecoder {
     /** True once Auto has compared both demodulators on real frames. */
     boolean decided() { for (Demod p : paths) if (p.windows < 2) return false; return true; }
 
+    /** Bit-error rate of the P25 Phase 1 demodulator in use (0..1), NaN when not known or not a P25 Phase 1 channel. */
+    double ber() {
+        return p2 != null || dmr != null || nxdn != null || ysf != null || edacs != null || type2 != null || analog != null || provoice != null
+                ? Double.NaN : active.ber;
+    }
+
     /** "LSM/CQPSK (auto)  bit errors: C4FM 6.1 %, LSM/CQPSK 0.4 %". */
     String demodSummary() {
         if (p2 != null) return "H-DQPSK (Phase 2 TDMA)  " + scramblingSummary();

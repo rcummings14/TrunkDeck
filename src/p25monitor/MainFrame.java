@@ -90,6 +90,7 @@ public class MainFrame extends JFrame {
         };
         display.litState = () -> System.currentTimeMillis() < demoUntil ? -1 : nativeEngine.isRunning() ? nativeEngine.displayState() : 0;
         display.controlSignal = () -> nativeEngine.isRunning() ? nativeEngine.controlSignalDb() : Double.NaN;
+        display.signalStatus = () -> nativeEngine.isRunning() ? nativeEngine.controlSignalStatus() : null;
         display.channelLine = () -> {
             RadioSystem s = app.current;
             if (s == null || !s.conventional() || !nativeEngine.isRunning()) return null;

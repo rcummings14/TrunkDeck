@@ -1701,6 +1701,31 @@ public final class NativeEngine {
         return SignalMeter.pick(ccFreqHz, hz, db, lk);
     }
 
+    /**
+     * Colour of the control-channel meter: its level, the control receiver's clipping and the control channel's
+     * frequency offset (see {@link SignalMeter#status}).
+     */
+    /** Control-channel bit-error rate below which clipping or an offset is not hurting the decode. */
+    static final double CLEAN_BER = 0.02;
+
+    public SignalMeter.Status controlSignalStatus() {
+        double db = controlSignalDb();
+        if (!SignalMeter.available(db)) return new SignalMeter.Status(SignalMeter.Health.NONE, "");
+        Tuner t = ccTuner != null ? ccTuner : tuners.isEmpty() ? null : tuners.get(0);
+        double clip = t == null ? 0 : t.src instanceof RtlSdr d ? d.clipFraction : t.src instanceof p25monitor.sdr.SoapySdr s ? s.clipFraction : 0;
+        double off = Double.NaN;
+        boolean clean = false;
+        long now = System.currentTimeMillis();
+        for (ChannelDecoder d : ccDecoders) if (d.locked(now) && d.syncs() > 3) {
+            off = d.frequencyError();
+            double ber = d.ber();
+            // locked with few bit errors (P25 Phase 1 also needs control messages coming through); other kinds: locked is decoding
+            clean = Double.isNaN(ber) || ber < CLEAN_BER && (conventional || now - lastTsbkAt < 3000);
+            break;
+        }
+        return SignalMeter.status(db, clip, off, clean);
+    }
+
     /** One line for the UI: what is being heard right now, plus how many other calls are recording. */
     public String nowFollowing() {
         ActiveCall c = speaker.speaker;

@@ -37,6 +37,8 @@ public class ScannerDisplay extends JComponent {
     public volatile double controlDb = Double.NaN;
     /** Live level from the engine (NaN = not reporting). When set, it wins over {@link #controlDb}. */
     public volatile java.util.function.DoubleSupplier controlSignal;
+    /** Meter colour and why (null: the plain meter colour). */
+    public volatile java.util.function.Supplier<SignalMeter.Status> signalStatus;
     // meters
     final double[] activity = new double[60];      // calls per 2 s bucket, last 2 minutes
     final double[] decode = new double[60];        // control-channel messages per second, last 60 s
@@ -103,9 +105,12 @@ public class ScannerDisplay extends JComponent {
 
     /** Signal-meter geometry (logical pixels). The whole meter, including the number, is {@link #signalW} wide. */
     static final int SIG_BW = 5, SIG_GAP = 2, SIG_BH = 11;
-    /** The meter's lit segments stay this amber, on every display theme. */
+    /** Lit segments without a status stay this amber, on every display theme. */
     public static final Color METER_ON = new Color(0xFF8C1A);
-    static final Color METER_OFF = new Color(0xC48A3A);
+    /** Green good, yellow weak, red a problem. */
+    static final Color METER_GOOD = new Color(0x2BFF88), METER_WEAK = new Color(0xFFC21A), METER_BAD = new Color(0xFF4D5E);
+    /** Unlit bars. A signal paints those same bars green, yellow, red, or amber. */
+    static final Color METER_OFF = Color.WHITE;
     /** Black, or None: the panel draws no coloured rim and no glow. Standard (null) still uses the theme accent. */
     static boolean silentRim(Color border) {
         if (border == null) return false;
@@ -143,7 +148,20 @@ public class ScannerDisplay extends JComponent {
         Rectangle r = signalTip;
         if (r == null || e == null || !r.contains(e.getPoint())) return null;
         String t = Jargon.tip("Signal");
+        SignalMeter.Status st = status();
+        if (st != null && !st.why().isEmpty()) t = (t == null ? "" : t + " ") + st.why();
         return t == null ? null : Jargon.html(t);
+    }
+
+    SignalMeter.Status status() {
+        var s = signalStatus;
+        try { return s == null ? null : s.get(); } catch (RuntimeException e) { return null; }
+    }
+
+    /** Lit-segment colour for a status: green, yellow, red, or the plain meter colour without one. */
+    static Color meterColor(SignalMeter.Status st) {
+        if (st == null) return METER_ON;
+        return switch (st.health()) { case GOOD -> METER_GOOD; case WEAK -> METER_WEAK; case BAD -> METER_BAD; default -> METER_ON; };
     }
 
     double readSignal() {
@@ -465,7 +483,7 @@ public class ScannerDisplay extends JComponent {
     void paintSignal(Graphics2D g, int x, int y, int barsW, DisplayPalette th) {
         double db = readSignal();
         int lit = SignalMeter.bars(db);
-        Color fill = METER_ON;
+        Color fill = meterColor(status());
         Color number = new Color(0xE7EEF6);
         Color track = METER_OFF;
         int top = y - SIG_BH;
