@@ -23,6 +23,8 @@ public final class AudioOut {
     }
 
     public static final int RATE = 8000, FRAME = 160;   // 20 ms
+    /** Sound-device buffer TrunkDeck asks for. The call light never trusts a longer Windows report. */
+    public static final int DEVICE_BUFFER_MS = 250;
     static final float[] SILENCE = new float[FRAME];
     final ArrayDeque<float[]> q = new ArrayDeque<>();
     final ArrayDeque<Long> qIds = new ArrayDeque<>();       // call id of each queued frame
@@ -60,12 +62,22 @@ public final class AudioOut {
         public void open(int rate) throws Exception {
             AudioFormat f = new AudioFormat(rate, 16, 1, true, false);
             line = AudioSystem.getSourceDataLine(f);
-            line.open(f, rate * 2 / 4); // 250 ms device buffer
+            line.open(f, rate * 2 * DEVICE_BUFFER_MS / 1000);
             line.start();
         }
         public void write(byte[] b, int off, int len) { line.write(b, off, len); }
         public void close() { try { line.stop(); line.flush(); line.close(); } catch (Exception ignored) {} }
-        public long latencyNanos() { try { return (long) (line.getBufferSize() - line.available()) * 1_000_000_000L / (2L * RATE); } catch (Exception e) { return 0; } }
+        public long latencyNanos() { try { return cappedLatencyNanos(line.getBufferSize(), line.available()); } catch (Exception e) { return 0; } }
+    }
+
+    /**
+     * Nanoseconds of audio still in the device buffer. Windows (MaxxAudio, HDMI, Bluetooth) sometimes
+     * reports minutes here; the call light uses this number, so it stays within the buffer TrunkDeck asked for.
+     */
+    public static long cappedLatencyNanos(int bufferSize, int available) {
+        long bytes = (long) bufferSize - available;
+        if (bytes <= 0) return 0;
+        return Math.min(bytes * 1_000_000_000L / (2L * RATE), DEVICE_BUFFER_MS * 1_000_000L);
     }
 
     public synchronized boolean open() {

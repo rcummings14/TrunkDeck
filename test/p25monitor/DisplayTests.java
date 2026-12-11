@@ -76,5 +76,27 @@ public final class DisplayTests {
         return r;
     }
 
+    /** A Windows playback device that reports a huge buffer must not keep the call light on for minutes. */
+    public static int[] bufferCap() {
+        int[] r = new int[2];
+        long cap = AudioOut.DEVICE_BUFFER_MS * 1_000_000L;
+        int asked = AudioOut.RATE * 2 * AudioOut.DEVICE_BUFFER_MS / 1000;
+        check(r, asked == 4000, "the device is asked for 250 ms (4000 bytes), got " + asked);
+        check(r, AudioOut.cappedLatencyNanos(asked, asked) == 0, "an empty device buffer is not still playing");
+        check(r, AudioOut.cappedLatencyNanos(asked, asked + 100) == 0, "more free space than the buffer is not still playing");
+        long half = AudioOut.cappedLatencyNanos(asked, asked / 2);
+        check(r, half == cap / 2, "a half-full honest buffer is " + (half / 1_000_000L) + " ms, want " + (cap / 2 / 1_000_000L));
+        check(r, AudioOut.cappedLatencyNanos(asked, 0) == cap, "a full honest buffer is the 250 ms that was asked for");
+        long stuck = AudioOut.cappedLatencyNanos(3_000_000, 0);
+        check(r, stuck == cap, "a multi-megabyte Windows report is capped at 250 ms (got " + (stuck / 1_000_000L) + " ms)");
+        return r;
+    }
+
+    public static void main(String[] a) {
+        int[] r = bufferCap();
+        System.out.println("DisplayTests buffer cap: " + r[0] + " passed, " + r[1] + " failed");
+        System.exit(r[1] == 0 ? 0 : 1);
+    }
+
     static void check(int[] r, boolean ok, String what) { if (ok) r[0]++; else { r[1]++; System.out.println("  FAIL: " + what); } }
 }
