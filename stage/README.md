@@ -522,6 +522,10 @@ All current calls are decoded and recorded; the **Speaker** box on the Monitor p
 P25 conventional system is running, these buttons appear under the scanner display on the Monitor page. They are not
 shown for other kinds of system. On P25 conventional they work on channels (frequencies), not talkgroups: to stay on one
 talkgroup, use the speaker's *Hold one talkgroup*.
+Show talkgroups, on the Systems page for a P25 conventional system, starts checked. A system saved before this build
+stays checked. Turn it off and each call is named from the text after the frequency, the TG column stays blank, and
+talkgroup mute, favorites, and only-my-list do not apply. A unit-to-unit call still shows the radio being called.
+Trunked systems are unchanged.
 * **Hold** stays on the channel you are hearing, or the last one heard: only that channel plays. When the channels don't
   all fit in one receiver's window, the receiver stops stepping through channel groups and stays on the held one.
 * **Down** / **Up** hold the previous / next channel, in the order the channels are typed on the Systems page, wrapping

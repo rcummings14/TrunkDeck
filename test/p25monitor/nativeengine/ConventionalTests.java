@@ -23,6 +23,7 @@ public final class ConventionalTests {
         encrypted();
         muted();
         scan();
+        names();
         System.out.println("ConventionalTests: " + pass + " passed, " + fail + " failed");
         System.exit(fail == 0 ? 0 : 1);
     }
@@ -50,6 +51,13 @@ public final class ConventionalTests {
         RadioSystem back = RadioSystem.load(dir);
         check(back.conventional() && back.channels.size() == 3 && back.channels.get(0).name.equals("Fire Dispatch") && back.channels.get(2).nac.equals("1A2"), "loads back with names and NACs");
         check(back.controlChannelsMHz.isEmpty(), "a conventional system does not grow a control channel");
+        check(s.showTalkgroups && props.contains("showTalkgroups=true") && back.showTalkgroups, "a new conventional system shows talkgroups, and that is saved");
+        back.showTalkgroups = false;
+        back.save(dir);
+        check(!RadioSystem.load(dir).showTalkgroups, "turning Show talkgroups off is saved");
+        String stripped = Files.readString(dir.resolve("system.properties")).replaceAll("(?m)^showTalkgroups=.*\\R?", "");
+        Files.writeString(dir.resolve("system.properties"), stripped);
+        check(RadioSystem.load(dir).showTalkgroups && !stripped.contains("showTalkgroups"), "a conventional system saved before this switch still shows talkgroups");
         RadioSystem old = new RadioSystem();
         old.name = "Still trunked";
         old.controlChannelsMHz.add(851.0125);
@@ -57,6 +65,7 @@ public final class ConventionalTests {
         old.id = "old";
         old.save(oldDir);
         String oldProps = Files.readString(oldDir.resolve("system.properties"));
+        check(!oldProps.contains("showTalkgroups"), "only a conventional system stores the talkgroup switch");
         oldProps = oldProps.replace("kind=trunked\n", "").replace("kind=trunked\r\n", "");
         Files.writeString(oldDir.resolve("system.properties"), oldProps);
         RadioSystem loaded = RadioSystem.load(oldDir);
@@ -312,5 +321,64 @@ public final class ConventionalTests {
         check(cap.contains("157.2500") || cap.contains("155.2500"), "the channel line follows a real frequency (" + cap + ")");
         ne.stop();
         System.clearProperty("trunkdeck.convScanMs");
+    }
+
+    /** Show talkgroups off: two channels that both use talkgroup 1 are named from the text after the frequency. */
+    static void names() throws Exception {
+        System.out.println("8. Channel names when Show talkgroups is off");
+        var home = Files.createTempDirectory("td-conv-names");
+        System.setProperty("trunkdeck.profile", home.resolve("p").toString());
+        NativeEngine ne = new NativeEngine(new App(home), new NativeEngine.Listener() {
+            public void callStarted(CallEvent ev) {}
+            public void callUpdated(CallEvent ev) {}
+            public void messages(int count, String last) {}
+        });
+        RadioSystem s = new RadioSystem();
+        s.kind = RadioSystem.CONVENTIONAL;
+        s.channels = RadioSystem.parseChannelText("155.2500:2D5 Fire Dispatch, 155.3700 Tac, 154.7550");
+        Talkgroup tg = new Talkgroup();
+        tg.decimal = 1;
+        tg.alphaTag = "TG ONE";
+        s.talkgroups.add(tg);
+        ne.sys = s;
+        ne.conventional = true;
+        ne.updateTalkgroups(s.talkgroups);
+        s.showTalkgroups = false;
+        byte[][] none = new byte[0][];
+        ne.voice.onConventional(155_250_000L, 0x2D5, none, lc(1, 0x1111, false), null);
+        ne.voice.onConventional(155_370_000L, 0x2D5, none, lc(1, 0x2222, false), null);
+        ActiveCall a = ne.callMap.get("C" + 155_250_000L);
+        ActiveCall b = ne.callMap.get("C" + 155_370_000L);
+        check(a != null && a.ev.talkgroup < 0 && "Fire Dispatch".equals(a.ev.to) && a.tg == 1 && a.src == 0x1111 && a.t == null,
+                "the first channel is named from the text after the frequency, and the talkgroup stays off the display");
+        check(b != null && b.ev.talkgroup < 0 && "Tac".equals(b.ev.to) && b.tg == 1 && b.src == 0x2222,
+                "a second channel on talkgroup 1 keeps its own name");
+        check(a != null && b != null && "Fire Dispatch".equals(ne.followLabel(a)) && "Tac".equals(ne.followLabel(b)), "Hold follows the channel name");
+        if (a != null) ne.voice.onVoice(a, none, lc(1, 0x1111, false), null);
+        check(a != null && a.ev.talkgroup < 0 && "Fire Dispatch".equals(a.ev.to), "a later link control does not put talkgroup 1 back");
+        ne.voice.onConventional(154_755_000L, 0x2D5, none, lc(1, 0x3333, false), null);
+        ActiveCall blank = ne.callMap.get("C" + 154_755_000L);
+        String mhz = NativeEngine.mhz(154_755_000L) + " MHz";
+        check(blank != null && blank.ev.talkgroup < 0 && mhz.equals(blank.ev.to), "a channel with no name shows its frequency (" + (blank == null ? "missing" : blank.ev.to) + ")");
+        CallView fire = null;
+        for (CallView v : ne.activeCalls()) if (v.src == 0x1111) fire = v;
+        check(fire != null && fire.tg < 0 && "Fire Dispatch".equals(fire.alias), "the active-calls list shows the channel name and a blank talkgroup");
+        if (a != null) ne.voice.onVoice(a, none, lc(1, 0x1111, true), null);
+        check(a != null && a.encrypted && !a.eligible && "Fire Dispatch".equals(a.ev.to) && a.ev.talkgroup < 0, "encryption still mutes, and the channel name stays");
+        s.showTalkgroups = true;
+        if (b != null) ne.voice.onVoice(b, none, lc(1, 0x2222, false), null);
+        check(b != null && b.ev.talkgroup == 1 && "1".equals(b.ev.to) && b.t != null && "TG ONE".equals(b.t.alphaTag), "turning Show talkgroups back on shows the talkgroup");
+        RadioSystem trunked = new RadioSystem();
+        ne.sys = trunked;
+        ne.conventional = false;
+        ne.mode = NativeEngine.Mode.FILE;
+        ne.voice.onConventional(851_012_500L, 0x2D5, none, lc(1, 0x4444, false), null);
+        ActiveCall trunk = ne.callMap.get("C" + 851_012_500L);
+        check(trunk != null && trunk.ev.talkgroup == 1 && "1".equals(trunk.ev.to), "a trunked system that hears conventional voice still shows the talkgroup");
+    }
+
+    static P25Framer.LinkControl lc(int tg, int src, boolean enc) {
+        byte[] raw = {0, 0, (byte) (enc ? 0x40 : 0), 0, (byte) (tg >> 8), (byte) tg, (byte) (src >> 16), (byte) (src >> 8), (byte) src};
+        return new P25Framer.LinkControl(P25Framer.hexbits(raw, 12));
     }
 }

@@ -25,6 +25,8 @@ A tuner another window has open (monitoring, Find systems near me, or PPM calibr
 
 The blue call light follows the voice you can hear. TrunkDeck asks the playback device for a quarter second of buffer. Some Windows devices report a much longer buffer, and the light stayed on for minutes after the call. TrunkDeck now ignores any report longer than that quarter second, so the light goes out shortly after the voice stops. Sound still plays through the Windows default device.
 
+P25 conventional systems have a Show talkgroups checkbox on the Systems page. It starts on, and a system saved before this build stays on, so those calls still show the talkgroup until you turn it off. Turn it off when several channels use the same talkgroup. Each call is then named from the text after the frequency, the TG column stays blank, and talkgroup mute, favorites, and only-my-list do not apply. A unit-to-unit call still shows the radio being called. Trunked systems are unchanged. Encrypted calls stay silent.
+
 Also in this beta:
 
 Find systems near me is on the Systems page. TrunkDeck steps one RTL-SDR across the public-safety bands, finds the control channels that stay on, and names each one (P25, Phase 2, DMR, NXDN, EDACS, Motorola Type II, or Yaesu Fusion). With a saved RadioReference account it looks them up. Monitoring pauses while it searches. Add selected system is available when there is a RadioReference match, or when the signal is P25, Phase 2, or Motorola Type II. Those three can be set up from the control channel alone, and talkgroups are learned as they are heard. DMR, NXDN, EDACS, and Yaesu Fusion are named when heard, and cannot be added from a frequency alone.

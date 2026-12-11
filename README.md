@@ -196,7 +196,10 @@ Also in this beta:
   emergency flags, priority, talkgroup mute / lockout, radio-ID names (DSD+ `.radios` or CSV import).
 * **P25 conventional** (tested on a real system): save a system of fixed channels (from RadioReference when it lists them, or by typing the
   name and the frequencies yourself, with an optional NAC). Press Start the same way as a trunked system. TrunkDeck
-  listens on those channels and decodes the P25 voice. Encrypted calls are skipped.
+  listens on those channels and decodes the P25 voice. Encrypted calls are skipped. Show talkgroups, on the Systems
+  page, starts on. Turn it off to name each call from the text after the frequency, so channels that share a talkgroup
+  stay apart. The TG column stays blank, and talkgroup mute, favorites, and only-my-list do not apply. A unit-to-unit
+  call still shows the radio being called.
 * **Receivers:** one **Airspy R2** (about 8.8 MHz at 10 MS/s - often a whole site at once, many calls decoded in parallel)
   and/or one or more **RTL-SDR** dongles (a control dongle plus roaming voice dongles). Own drivers - no SDR# / SDRTrunk.
   New in 1.7.0 and **untested**: **SDRplay**, **HackRF One**, **LimeSDR** and **Ettus USRP** through SoapySDR - see

@@ -139,15 +139,32 @@ final class VoiceCallDecoder {
         if (c.mismatchRun > 0) return;
         if (lc != null && c.conventional && lc.isGroupVoice()) {
             c.lastLcTg = lc.talkgroup();
-            if (c.tg != lc.talkgroup() || c.src != lc.source()) {
+            boolean named = channelNamed();
+            boolean idChanged = c.tg != lc.talkgroup() || c.src != lc.source();
+            if (idChanged) {
                 if (c.src > 0 && c.src != lc.source()) resetP25AliasParts(c);
-                c.tg = lc.talkgroup(); c.src = lc.source(); c.t = e.tg(c.tg);
-                if (c.t != null) c.priority = c.t.priority;
-                c.ev.to = String.valueOf(c.tg); c.ev.talkgroup = c.tg; c.ev.from = String.valueOf(c.src); c.ev.radioId = c.src;
-                publishP25Alias(c); e.listener.callUpdated(c.ev); e.logTalker(c);
-            } else if (c.t == null) { c.t = e.tg(c.tg); if (c.t != null) c.priority = c.t.priority; }
+                c.tg = lc.talkgroup();
+                c.src = lc.source();
+                c.ev.from = String.valueOf(c.src);
+                c.ev.radioId = c.src;
+            }
+            if (named) {
+                // A shared talkgroup (often 1) must not become the call name, or every frequency looks the same.
+                c.t = null;
+                String label = channelLabel(c.freq);
+                boolean labelChanged = c.ev.talkgroup >= 0 || !label.equals(c.ev.to);
+                c.ev.to = label;
+                c.ev.talkgroup = -1;
+                if (idChanged || labelChanged) { publishP25Alias(c); e.listener.callUpdated(c.ev); e.logTalker(c); }
+            } else {
+                if (idChanged || c.t == null) { c.t = e.tg(c.tg); if (c.t != null) c.priority = c.t.priority; }
+                boolean showTg = idChanged || c.ev.talkgroup < 0;
+                if (showTg) { c.ev.to = String.valueOf(c.tg); c.ev.talkgroup = c.tg; }
+                if (idChanged || showTg) { publishP25Alias(c); e.listener.callUpdated(c.ev); e.logTalker(c); }
+            }
             if (lc.encrypted()) markEncrypted(c, "LC");
-            if (e.conventional) applyListenPolicy(c);
+            if (named) { if (c.encrypted) { c.eligible = false; c.unconfirmed.clear(); } }
+            else if (e.conventional) applyListenPolicy(c);
         }
         if (ess != null) { c.alg = ess.algorithm(); if (ess.encrypted()) { markEncrypted(c, ess.algorithmName()); if (e.conventional) c.eligible = false; } }
         if (c.hang) { c.hang = false; c.ptts++; }
@@ -161,7 +178,7 @@ final class VoiceCallDecoder {
         if (c.encrypted || c.imbe == null) return;
         // A saved conventional system waits until the talkgroup is known, so mute / favorites / "only my list" apply.
         // DMR voice can be synced before any link control decodes; that audio still plays, and a later LC fills the ID in.
-        if (e.conventional && c.conventional && c.lastLcTg < 0 && (c.ev == null || !"DMR".equals(c.ev.protocol))) {
+        if (e.conventional && c.conventional && c.lastLcTg < 0 && !channelNamed() && (c.ev == null || !"DMR".equals(c.ev.protocol))) {
             if (c.ldus < 4) { c.unconfirmed.add(imbe); if (c.unconfirmed.size() > 2) c.unconfirmed.poll(); return; }
             if (e.app.listenMode() != p25monitor.ListenMode.ALL) return;
         }
@@ -432,6 +449,18 @@ final class VoiceCallDecoder {
         return e.msgTotal == 0 && System.currentTimeMillis() - e.startedAt > 10000;
     }
 
+    /** P25 conventional with Show talkgroups off: the channel name is the call, like analog FM. */
+    boolean channelNamed() {
+        RadioSystem s = e.sys;
+        return s != null && s.conventional() && !s.showTalkgroups;
+    }
+
+    /** The text after the frequency, or the frequency itself when that text is blank. */
+    String channelLabel(long f) {
+        String name = e.channelName(f);
+        return name.isEmpty() ? NativeEngine.mhz(f) + " MHz" : name;
+    }
+
     /** Conventional / single-channel voice heard on a control-channel decoder (recordings of a repeater, simplex). */
     void onConventional(long f, int nac, byte[][] imbe, P25Framer.LinkControl lc, P25Framer.EncryptionSync ess) {
         if (e.lockedOut(f)) return;   // Monitor page, Lockout
@@ -447,11 +476,13 @@ final class VoiceCallDecoder {
                 c.conventional = true; c.freq = f; c.start = System.currentTimeMillis(); c.lastSeen = c.start; c.followStart = c.start;
                 c.tg = lc != null && lc.isGroupVoice() ? lc.talkgroup() : 0;
                 c.src = lc != null && lc.isGroupVoice() ? lc.source() : -1;
-                c.t = e.tg(c.tg);
+                boolean named = channelNamed();
+                c.t = named ? null : e.tg(c.tg);
                 c.imbe = EngineLibs.newImbe();
                 c.followed = true; c.eligible = true; c.tuner = e.tunerFor(f);
                 CallEvent ev = new CallEvent();
-                ev.timestamp = e.ts.format(new Date()); ev.protocol = "APCO-25"; ev.event = "Group Call"; ev.to = String.valueOf(c.tg); ev.talkgroup = c.tg;
+                ev.timestamp = e.ts.format(new Date()); ev.protocol = "APCO-25"; ev.event = "Group Call";
+                ev.to = named ? channelLabel(f) : String.valueOf(c.tg); ev.talkgroup = named ? -1 : c.tg;
                 ev.from = c.src > 0 ? String.valueOf(c.src) : ""; ev.radioId = c.src; ev.frequencyMHz = f / 1e6;
                 ev.details = String.format("CONVENTIONAL / DIRECT VOICE NAC %03X", nac);
                 ev.background = true;

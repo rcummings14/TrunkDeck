@@ -45,6 +45,21 @@ public final class CallHistoryTests {
         CallEvent unit = new CallEvent(); unit.protocol = "APCO-25"; unit.event = "Unit to Unit Call"; unit.talkgroup = -1; unit.to = "12345";
         glass.onCall(unit, null);
         check("12345".equals(glass.tgText) && "12345".equals(glass.alpha), "a unit-to-unit call still shows the radio it is calling");
+        CallEvent conv = new CallEvent();
+        conv.protocol = "APCO-25"; conv.event = "Group Call"; conv.talkgroup = -1; conv.to = "Fire Dispatch"; conv.radioId = 4369; conv.frequencyMHz = 155.25;
+        conv.receivedAt = e.receivedAt;
+        glass.onCall(conv, null);
+        check("Fire Dispatch".equals(glass.alpha) && glass.tgText.isEmpty() && glass.radioId == 4369, "a P25 conventional call with Show talkgroups off shows the channel name and a blank talkgroup");
+        CallEvent encName = new CallEvent();
+        encName.protocol = "APCO-25"; encName.event = "Encrypted Group Call"; encName.talkgroup = -1; encName.to = "Tac";
+        glass.onCall(encName, null);
+        check("Tac".equals(glass.alpha) && glass.tgText.isEmpty(), "an encrypted conventional call with Show talkgroups off still shows the channel name");
+        String[] cf = CallHistory.fields(conv, null, s);
+        check(cf[4].isEmpty() && cf[5].equals("Fire Dispatch") && cf[7].equals("4369"), "the log leaves TG blank, names the channel, and keeps the radio (" + cf[4] + " / " + cf[5] + " / " + cf[7] + ")");
+        CallEvent shownTg = new CallEvent();
+        shownTg.protocol = "APCO-25"; shownTg.event = "Group Call"; shownTg.talkgroup = 1; shownTg.to = "1";
+        glass.onCall(shownTg, null);
+        check("TG 1".equals(glass.tgText) && "TALKGROUP 1".equals(glass.alpha), "a P25 group call with a talkgroup still shows that talkgroup");
 
         Path out = dir.resolve("export.csv");
         CallHistory.write(out, List.of(row, CallHistory.fields(analog, null, s)));

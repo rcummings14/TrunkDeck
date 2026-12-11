@@ -63,7 +63,10 @@ public class SystemsPage extends JPanel {
     final JSpinner traffic = new JSpinner(new SpinnerNumberModel(20, 1, 32, 1));
     final JCheckBox ignoreData = new JCheckBox("Ignore data calls (recommended)"), recordAll = new JCheckBox("Record every call (MP3)"),
             meter = new JCheckBox("Control-channel decode meter (writes a message log)"),
-            autoStart = new JCheckBox("Auto-start when TrunkDeck opens");
+            autoStart = new JCheckBox("Auto-start when TrunkDeck opens"),
+            showTalkgroups = new JCheckBox("Show talkgroups", true);
+    /** Options column. Show talkgroups is added only for P25 conventional, so other kinds do not keep a blank row. */
+    final JPanel checks = new JPanel(new GridLayout(0, 1));
     /** True while the form is being filled, so ticking Auto-start is not saved twice. */
     boolean loadingAuto;
     final JTextArea notes = new JTextArea(3, 20);
@@ -196,7 +199,6 @@ public class SystemsPage extends JPanel {
         dwellHelp.setText(helpHtml("Only matters when the channels don't all fit in your receivers' windows and one receiver steps through them in groups. Shorter scans faster: 1.5 is the default, 1 the fastest (the squelch opens in about 0.06 s, and a carrier waiting for its PL tone check holds the scan up to 1.5 s). Takes effect right away."));
         y = row(g, c, y, dwellLabel, dwellBox, dwellHelp);
         y = row(g, c, y, "Max simultaneous calls", traffic, "How many calls the engine decodes at the same time (each uses about 4% of one CPU core). Calls must also fall inside a dongle's window.");
-        JPanel checks = new JPanel(new GridLayout(0, 1));
         checks.setOpaque(false);
         autoStart.setToolTipText("The next time TrunkDeck opens, this system starts after a short countdown on the Monitor page. Only one system can be set. You can press Cancel during the countdown. The home-network page can show the countdown but cannot change this.");
         autoStart.addActionListener(e -> {
@@ -204,6 +206,8 @@ public class SystemsPage extends JPanel {
             f.app.setAutoStart(autoStart.isSelected() ? editing : null);
             refreshList();
         });
+        showTalkgroups.setOpaque(false);
+        showTalkgroups.setToolTipText("Off: name each call by the text after the frequency, so two channels that both use talkgroup 1 stay apart. On: show the talkgroup, and mute, favorites, and only-my-list apply.");
         for (JCheckBox b : new JCheckBox[]{recordAll, autoStart}) { b.setOpaque(false); checks.add(b); }
         y = row(g, c, y, "Options", checks, "Auto-start starts this system after a short countdown the next time TrunkDeck opens. Only one system can be set.");
         notes.setLineWrap(true); notes.setWrapStyleWord(true);
@@ -339,7 +343,7 @@ public class SystemsPage extends JPanel {
         freqLabel.setText(fixed ? "Channels MHz" : "Control channel(s) MHz");
         Jargon.explain(freqLabel, fixed ? "Channels MHz" : "Control channel(s) MHz");
         cc.setToolTipText(freqLabel.getToolTipText());
-        cc.putClientProperty("JTextField.placeholderText", kind == 2 ? "e.g. 450.0000:1/1 Sample" : kind == 3 ? "e.g. 1=451.0125, 2=451.5125, 3=452.0125" : kind == 4 ? "e.g. 451.0125, 451.0250" : fusion ? "e.g. 147.1650 WV8HC, 444.1750" : analog ? "e.g. 155.2500, 155.3700:100.0 Fire" : kind == 5 ? "e.g. 451.0000, 37=451.0125" : edacs ? "e.g. 851.0125, 1=851.0125, 2=851.2625" : fixed ? "e.g. 155.2500, 155.3700:2D5" : "e.g. 851.0125, 851.5125");
+        cc.putClientProperty("JTextField.placeholderText", kind == 2 ? "e.g. 450.0000:1/1 Sample" : kind == 3 ? "e.g. 1=451.0125, 2=451.5125, 3=452.0125" : kind == 4 ? "e.g. 451.0125, 451.0250" : fusion ? "e.g. 147.1650 WV8HC, 444.1750" : analog ? "e.g. 155.2500, 155.3700:100.0 Fire" : kind == 5 ? "e.g. 451.0000, 37=451.0125" : edacs ? "e.g. 851.0125, 1=851.0125, 2=851.2625" : fixed ? "e.g. 155.2500:2D5 Fire, 155.3700 Tac" : "e.g. 851.0125, 851.5125");
         freqHelp.setText(helpHtml((analog
                 ? "Analog FM channels, separated by commas, each with an optional name. Add a CTCSS (PL) tone after a colon when one channel uses its own, for example 155.3700:100.0."
                 : kind == 4
@@ -357,7 +361,7 @@ public class SystemsPage extends JPanel {
                 : kind == 2
                 ? "DMR channels, separated by commas. Colour code and timeslot after a colon: 450.0000:1/2. The colour code below applies when a channel does not set its own. (untested)"
                 : fixed
-                ? "The frequencies to listen on, separated by commas. Add a NAC after a colon when one channel uses its own, for example 155.2500:2D5. The NAC below applies to every channel without its own."
+                ? "The frequencies to listen on, separated by commas, each with an optional name. Add a NAC after a colon when one channel uses its own, for example 155.2500:2D5 Fire. The NAC below applies to every channel without its own. When Show talkgroups is off, that name is what the scanner shows."
                 : "Primary first; add alternate control channels separated by commas. TrunkDeck rotates through them until one locks.")
                 + (pasteMode(kind) != null ? " You can also paste a frequency table copied from a RadioReference page, a spreadsheet or a CHIRP CSV (Ctrl+V, or right-click → Paste)." : "")));
         boolean tier3 = kind == 3 && dmrFlavor.getSelectedIndex() == 0;
@@ -424,6 +428,8 @@ public class SystemsPage extends JPanel {
                 : "";
         untestedNote.setText(note.isEmpty() ? " " : helpHtml(note + " If something doesn't work, please report it on GitHub Issues ("
                 + p25monitor.sdr.SoapyDriver.ISSUES_URL + ").", "#FFB300", 11));
+        if (kind == 1) { if (showTalkgroups.getParent() != checks) checks.add(showTalkgroups, 0); }
+        else checks.remove(showTalkgroups);
         revalidate();
         repaint();
     }
@@ -461,6 +467,7 @@ public class SystemsPage extends JPanel {
         traffic.setValue(Math.max(1, Math.min(32, s.trafficChannels)));
         tuner.setText(s.preferredTuner);
         ignoreData.setSelected(s.ignoreDataCalls); recordAll.setSelected(s.recordAll); meter.setSelected(s.decodeMeter);
+        showTalkgroups.setSelected(s.showTalkgroups);
         loadingAuto = true;
         autoStart.setSelected(f.app.isAutoStart(s));
         loadingAuto = false;
@@ -567,7 +574,7 @@ public class SystemsPage extends JPanel {
             }
         } catch (NumberFormatException ex) {
             JOptionPane.showMessageDialog(f, (fixed ? "Channel: " : "Control channel: ") + ex.getMessage()
-                    + (kind == 2 ? "\nExample: 450.0000:1/2" : fixed ? "\nExample: 155.2500, 155.3700:2D5" : "\nExample: 851.0125, 851.5125"), "Check the frequency", JOptionPane.WARNING_MESSAGE);
+                    + (kind == 2 ? "\nExample: 450.0000:1/2" : kind == 1 ? "\nExample: 155.2500:2D5 Fire, 155.3700 Tac" : fixed ? "\nExample: 155.2500, 155.3700:2D5" : "\nExample: 851.0125, 851.5125"), "Check the frequency", JOptionPane.WARNING_MESSAGE);
             return false;
         }
         if (name.getText().isBlank()) { JOptionPane.showMessageDialog(f, "Give the system a name."); return false; }
@@ -602,6 +609,7 @@ public class SystemsPage extends JPanel {
         s.trafficChannels = (Integer) traffic.getValue();
         s.preferredTuner = tuner.getText().trim();
         s.ignoreDataCalls = ignoreData.isSelected(); s.recordAll = recordAll.isSelected(); s.decodeMeter = meter.isSelected();
+        s.showTalkgroups = kind == 1 && showTalkgroups.isSelected();
         s.notes = notes.getText().trim();
         return true;
     }
@@ -739,7 +747,7 @@ public class SystemsPage extends JPanel {
         for (RadioSystem.Channel ch : o.channels) s.channels.add(ch.copy());
         s.nac = o.nac; s.wacn = o.wacn; s.sysId = o.sysId;
         s.rfss = o.rfss; s.siteNumber = o.siteNumber; s.modulation = o.modulation; s.nativeModulation = o.nativeModulation; s.trafficChannels = o.trafficChannels; s.ignoreDataCalls = o.ignoreDataCalls;
-        s.preferredTuner = o.preferredTuner; s.recordAll = o.recordAll; s.decodeMeter = o.decodeMeter; s.notes = o.notes;
+        s.preferredTuner = o.preferredTuner; s.recordAll = o.recordAll; s.decodeMeter = o.decodeMeter; s.showTalkgroups = o.showTalkgroups; s.notes = o.notes;
         s.dmrFlavor = o.dmrFlavor; s.colorCode = o.colorCode; s.timeslot = o.timeslot; s.squelch = o.squelch; s.scanDelay = o.scanDelay; s.scanDwell = o.scanDwell; s.lockout.addAll(o.lockout);
         s.edacsMode = o.edacsMode;
         s.type2Plan = o.type2Plan; s.obtBaseMHz = o.obtBaseMHz; s.obtSpacingKHz = o.obtSpacingKHz; s.obtOffset = o.obtOffset;

@@ -95,6 +95,8 @@ public class RadioSystem {
     public String preferredTuner = "";
     public boolean recordAll = false;
     public boolean decodeMeter = true; // log control-channel messages so TrunkDeck can show a decode-rate meter
+    /** P25 conventional. On shows the talkgroup. Off names the call by the text after the frequency. A missing value means on. */
+    public boolean showTalkgroups = true;
     public String notes = "";
     /** RadioReference (1.6.0): the system's RR ID (sid, 0 = not from RadioReference), chosen site IDs and last import date. */
     public int rrSid;
@@ -507,6 +509,7 @@ public class RadioSystem {
         p.setProperty("recordAll", String.valueOf(recordAll));
         p.setProperty("notes", notes);
         p.setProperty("decodeMeter", String.valueOf(decodeMeter));
+        if (conventional()) p.setProperty("showTalkgroups", String.valueOf(showTalkgroups));
         if (rrSid > 0) { p.setProperty("rr.sid", String.valueOf(rrSid)); p.setProperty("rr.sites", rrSites); p.setProperty("rr.updated", rrUpdated); p.setProperty("rr.seen", rrSeen); }
         try (Writer w = Files.newBufferedWriter(dir.resolve("system.properties"), StandardCharsets.UTF_8)) {
             p.store(w, "P25 Monitor system");
@@ -565,6 +568,7 @@ public class RadioSystem {
         s.recordAll = Boolean.parseBoolean(p.getProperty("recordAll", "false"));
         s.notes = p.getProperty("notes", "");
         s.decodeMeter = Boolean.parseBoolean(p.getProperty("decodeMeter", "true"));
+        s.showTalkgroups = Boolean.parseBoolean(p.getProperty("showTalkgroups", "true"));
         try { s.rrSid = Integer.parseInt(p.getProperty("rr.sid", "0").trim()); } catch (Exception ignored) {}
         s.rrSites = p.getProperty("rr.sites", ""); s.rrUpdated = p.getProperty("rr.updated", ""); s.rrSeen = p.getProperty("rr.seen", "");
         Path csv = dir.resolve("talkgroups.csv");

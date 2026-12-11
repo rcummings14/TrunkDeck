@@ -1800,9 +1800,13 @@ public final class NativeEngine {
         return SignalMeter.status(db, clip, off, clean);
     }
 
-    /** Talkgroup text for the status line. Analog FM has no talkgroup, so this is the channel name. */
+    /** Talkgroup text for the status line. Analog FM, and P25 conventional with Show talkgroups off, use the channel name. */
     String followLabel(ActiveCall c) {
         if (c.ev != null && "Analog FM".equals(c.ev.protocol)) {
+            String name = c.ev.to == null ? "" : c.ev.to.trim();
+            return name.isEmpty() ? "" : name;
+        }
+        if (c.ev != null && "APCO-25".equals(c.ev.protocol) && c.ev.talkgroup < 0) {
             String name = c.ev.to == null ? "" : c.ev.to.trim();
             return name.isEmpty() ? "" : name;
         }
