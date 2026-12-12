@@ -35,6 +35,8 @@ The Engine page Voice call diagnostics lists each frequency's hit count and bit 
 
 Bit errors/frame is the average corrected bits per voice frame. It is now a column on the live call log. Active calls no longer shows it. The screen shows a dash when there were no voice frames. Export CSV and Save daily history write the number after the signal level, or leave it blank when none were measured. A daily file from before this build gets a blank cell inserted before Details the next time a call is saved.
 
+In Display only, roll the mouse wheel over the window to raise or lower this PC's speaker, 5% a notch. The percent shows on the display for a moment. Mute stays as it is. Uploads, feeds, and recordings stay at full level.
+
 Also in this beta:
 
 Find systems near me is on the Systems page. TrunkDeck steps one RTL-SDR across the public-safety bands, finds the control channels that stay on, and names each one (P25, Phase 2, DMR, NXDN, EDACS, Motorola Type II, or Yaesu Fusion). With a saved RadioReference account it looks them up. Monitoring pauses while it searches. Add selected system is available when there is a RadioReference match, or when the signal is P25, Phase 2, or Motorola Type II. Those three can be set up from the control channel alone, and talkgroups are learned as they are heard. DMR, NXDN, EDACS, and Yaesu Fusion are named when heard, and cannot be added from a frequency alone.

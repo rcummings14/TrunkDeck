@@ -17,8 +17,10 @@ import java.util.Locale;
  * In / out: the header's "Display only" button, Ctrl+D, the close / minimize choices, the tray menu. Back with a
  * double-click on the panel (not on a touch button). Esc and the right-click menu (Exit Display-Only, Always on top,
  * Mute speaker, Minimize to tray, Close TrunkDeck) do the same exit, or close the app. The window has no title bar.
- * Drag the panel background to move it, and drag an edge or corner to resize. Size, position and Always on top are
- * remembered (ui.displayOnly.bounds / ui.displayOnly.onTop) and it is put back on a screen if that screen is gone.
+ * Drag the panel background to move it, and drag an edge or corner to resize. The mouse wheel anywhere over the
+ * window changes this PC's speaker volume, {@link #WHEEL_STEP} percent a notch, the same slider as the Monitor page.
+ * Uploads, feeds and recordings stay at full level. Size, position and Always on top are remembered
+ * (ui.displayOnly.bounds / ui.displayOnly.onTop) and it is put back on a screen if that screen is gone.
  */
 final class DisplayOnly {
     static final String KEY_BOUNDS = "ui.displayOnly.bounds", KEY_ON_TOP = "ui.displayOnly.onTop";
@@ -34,6 +36,8 @@ final class DisplayOnly {
     Rectangle fullBounds; int fullState; Dimension fullMin; String fullTitle;
     Container displayParent; Object displayConstraint;
     static final int EDGE = 8, DRAG_SLOP = 4;
+    /** Speaker percent per wheel notch. One platform notch is a rotation of 1. */
+    static final int WHEEL_STEP = 5;
     final JPopupMenu menu = new JPopupMenu();
     final JMenuItem fullItem = new JMenuItem("Exit Display-Only"), trayItem = new JMenuItem("Minimize to tray"), quitItem = new JMenuItem("Close TrunkDeck");
     final JCheckBoxMenuItem onTopItem = new JCheckBoxMenuItem("Always on top"), muteItem = new JCheckBoxMenuItem("Mute speaker");
@@ -51,6 +55,10 @@ final class DisplayOnly {
     int dragEdge;
     /** Times entered / left (tests). */
     int enters, exits;
+    /** Fractional wheel rotation still short of a whole notch. */
+    double wheelAcc;
+    /** Writes speaker.volume once the wheel has stopped, the same moment the slider saves on release. */
+    final javax.swing.Timer volumeSave;
 
     DisplayOnly(MainFrame f) {
         this.f = f;
@@ -59,12 +67,16 @@ final class DisplayOnly {
         root.addComponentListener(new ComponentAdapter() { public void componentResized(ComponentEvent e) { updateZoom(); } });
         saveLater = new javax.swing.Timer(700, e -> { remember(); f.app.saveSettings(); });
         saveLater.setRepeats(false);
+        volumeSave = new javax.swing.Timer(400, e -> f.monitor.volSlider.setValueIsAdjusting(false));
+        volumeSave.setRepeats(false);
+        Toolkit.getDefaultToolkit().addAWTEventListener(this::wheelVolume, AWTEvent.MOUSE_WHEEL_EVENT_MASK);
         f.addComponentListener(new ComponentAdapter() {
             public void componentMoved(ComponentEvent e) { if (on && f.isShowing()) saveLater.restart(); }
             public void componentResized(ComponentEvent e) { if (on && f.isShowing()) saveLater.restart(); }
         });
         // the panel: double-click = leave Display-Only, right-click = the menu, drag the background = move,
-        // drag an edge or corner = resize. A click that does not travel is not a drag, so double-click still lands.
+        // drag an edge or corner = resize. The wheel is separate: anywhere over this window, it moves the speaker.
+        // A click that does not travel is not a drag, so double-click still lands.
         MouseAdapter m = new MouseAdapter() {
             public void mousePressed(MouseEvent e) {
                 if (!on) return;
@@ -225,6 +237,54 @@ final class DisplayOnly {
         if (frameless && Toolkit.getDefaultToolkit().isAlwaysOnTopSupported()) f.setAlwaysOnTop(onTop());
         if (show) f.setVisible(true);
         if ((state & Frame.MAXIMIZED_BOTH) != 0) f.setExtendedState(state);
+    }
+
+    /**
+     * Wheel over this window while Display only is showing. Wheel up raises this PC's speaker; wheel down lowers it.
+     * The Monitor slider applies it, so the label and the saved speaker.volume stay in step. A smooth wheel counts
+     * one notch each time the rotation reaches 1. The event is consumed so the muted-list control does not move too.
+     */
+    void wheelVolume(AWTEvent e) {
+        if (!on || !(e instanceof MouseWheelEvent w)) return;
+        Object src = w.getSource();
+        if (!(src instanceof Component c)) return;
+        Window win = c instanceof Window ww ? ww : SwingUtilities.getWindowAncestor(c);
+        if (win != f) return;
+        w.consume();
+        int notches = takeNotches(w.getPreciseWheelRotation());
+        if (notches == 0) return;
+        JSlider slider = f.monitor.volSlider;
+        int next = volumeAfterWheel(slider.getValue(), notches);
+        if (next != slider.getValue()) {
+            slider.setValueIsAdjusting(true);
+            slider.setValue(next);
+            volumeSave.restart();
+        }
+        f.display.showSpeakerVolume(next, f.nativeEngine.speakerMuted());
+    }
+
+    /** Whole notches inside the running rotation. The leftover stays for the next event. */
+    int takeNotches(double rotation) {
+        wheelAcc += rotation;
+        int n = (int) wheelAcc;
+        if (n != 0) wheelAcc -= n;
+        return n;
+    }
+
+    /** Whole notches inside a running rotation total. The leftover stays in {@code acc[0]}. */
+    static int takeNotches(double[] acc, double rotation) {
+        acc[0] += rotation;
+        int n = (int) acc[0];
+        if (n != 0) acc[0] -= n;
+        return n;
+    }
+
+    /** Speaker percent after {@code notches} of wheel rotation. Negative rotation (wheel up) raises it. */
+    static int volumeAfterWheel(int current, int notches) {
+        long v = (long) current - (long) notches * WHEEL_STEP;
+        if (v < 0) return 0;
+        if (v > 100) return 100;
+        return (int) v;
     }
 
     /** A touch button, or the muted-list control. Double-click and drag there stay on the control. */

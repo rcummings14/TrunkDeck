@@ -142,6 +142,15 @@ public final class DisplayOnlyTests {
         Rectangle minW = DisplayOnly.resized(new Rectangle(10, 20, 400, 200), 1, 500, 0);
         check(east.equals(new Rectangle(10, 20, 450, 200)) && west.equals(new Rectangle(50, 20, 360, 200)) && minW.width == DisplayOnly.MIN_SIZE.width && minW.x == 10 + 400 - DisplayOnly.MIN_SIZE.width,
                 "edge resize grows the east side, pulls the west side, and stops at the minimum");
+
+        System.out.println("A5. speaker wheel");
+        check(DisplayOnly.volumeAfterWheel(80, -1) == 85 && DisplayOnly.volumeAfterWheel(80, 1) == 75, "one notch: wheel up +5, wheel down -5");
+        check(DisplayOnly.volumeAfterWheel(98, -1) == 100 && DisplayOnly.volumeAfterWheel(3, 1) == 0, "wheel stops at 0 and 100");
+        check(DisplayOnly.volumeAfterWheel(80, -3) == 95, "a fast wheel of three notches moves 15");
+        double[] acc = {0};
+        check(DisplayOnly.takeNotches(acc, -0.4) == 0 && DisplayOnly.takeNotches(acc, -0.7) == -1, "a smooth wheel counts a notch once the rotation reaches 1");
+        check(Math.abs(acc[0] - (-0.1)) < 1e-9, "the leftover rotation is kept");
+        check(DisplayOnly.takeNotches(acc, -0.9) == -1 && Math.abs(acc[0]) < 1e-9, "the leftover plus the next event makes the next notch");
     }
 
     // ------------------------------------------------------------------ B

@@ -88,6 +88,10 @@ public class ScannerDisplay extends JComponent {
     boolean lastActive, lastHang;
     /** Paint counter (tests). */
     public long paints;
+    /** Speaker percent flashed after a wheel notch on Display only. -1 means nothing to show. */
+    int speakerPct = -1;
+    boolean speakerPctMuted;
+    long speakerPctUntil;
 
     /** Animation: 20 fps from one Swing timer; it repaints only when the display is on screen and the window is not minimized. */
     public static final int FRAME_MS = 33;           // <= 30 fps while the marquee scrolls
@@ -178,7 +182,8 @@ public class ScannerDisplay extends JComponent {
         boolean changed = active != lastActive || hang != lastHang;
         lastActive = active; lastHang = hang;
         // animating: every frame; otherwise 4 times a second (call timer, meters) - this lowers idle CPU vs 1.4.4
-        if (animating() || fading || changed || now - lastPaint >= 250) repaint();
+        boolean volumeFlash = speakerPct >= 0 && now < speakerPctUntil + FRAME_MS;
+        if (animating() || fading || changed || volumeFlash || now - lastPaint >= 250) repaint();
     }
 
     /** Moves the backlight towards lit (a call on the display, or its hang time) or dark; true while it is fading. */
@@ -419,6 +424,7 @@ public class ScannerDisplay extends JComponent {
         int vTop = rule2 + 10, vBot = by + 1;
         if (vBot > vTop) for (int i = 1; i < 4; i++) g.drawLine(x0 + col * i - 14, vTop, x0 + col * i - 14, vBot);
 
+        paintSpeakerVolume(g, pad, lcdW, buttonTop);
         // ---------- right-side meters (Advanced view only) ----------
         if (simple) { g.dispose(); return; }
         int mx = pad * 2 + lcdW, mw = meterW, mh = (lcdH - pad) / 2;
@@ -434,6 +440,41 @@ public class ScannerDisplay extends JComponent {
         double calls = 0; for (double a : activity) calls += a;
         meter(g, mx, pad * 2 + mh, mw, mh, "ACTIVITY", String.format(Locale.ROOT, "%.0f calls / 2 min", calls), Theme.CYAN, activity, 4);
         g.dispose();
+    }
+
+    /**
+     * Shows this PC's speaker percent on the glass for a short time. Does not change the speaker.
+     * Idle displays leave {@link #speakerPct} at -1, so pixel tests see no extra mark.
+     */
+    public void showSpeakerVolume(int pct, boolean muted) {
+        speakerPct = Math.max(0, Math.min(100, pct));
+        speakerPctMuted = muted;
+        speakerPctUntil = System.currentTimeMillis() + 1400;
+        repaint();
+    }
+
+    /** A short-lived percent above the touch row. Fades through the last 350 ms, then the next paint leaves it off. */
+    void paintSpeakerVolume(Graphics2D g, int pad, int lcdW, int buttonTop) {
+        if (speakerPct < 0 || System.currentTimeMillis() >= speakerPctUntil) return;
+        long left = speakerPctUntil - System.currentTimeMillis();
+        float alpha = left >= 350 ? 1f : Math.max(0f, left / 350f);
+        String text = speakerPct + "%" + (speakerPctMuted ? "  muted" : "");
+        Font oldFont = g.getFont();
+        Composite old = g.getComposite();
+        g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha));
+        g.setFont(DisplayFont.ui(13f));
+        FontMetrics fm = g.getFontMetrics();
+        int tw = fm.stringWidth(text);
+        int pillW = tw + 28, pillH = 26;
+        int x = pad + Math.max(0, (lcdW - pillW) / 2);
+        int y = Math.max(pad + 6, buttonTop - pillH - 10);
+        g.setColor(new Color(8, 12, 18, 210));
+        g.fill(new RoundRectangle2D.Double(x, y, pillW, pillH, 14, 14));
+        g.setColor(new Color(0xE7EEF6));
+        g.draw(new RoundRectangle2D.Double(x + 0.5, y + 0.5, pillW - 1, pillH - 1, 14, 14));
+        g.drawString(text, x + 14, y + (pillH - fm.getHeight()) / 2 + fm.getAscent());
+        g.setComposite(old);
+        g.setFont(oldFont);
     }
 
     /** The Display only buttons, laid into the bottom of this panel. Same gap the paint uses. */

@@ -80,6 +80,9 @@ Also in this beta:
   CSV and Save daily history write the number after the signal level, or leave it blank when none were
   measured. A daily file from before this build gets a blank cell inserted before Details the next time a
   call is saved.
+* **Display only volume.** Roll the mouse wheel over the Display only window to raise or lower this PC's
+  speaker, 5% a notch. The percent shows on the display for a moment. Mute stays as it is. Uploads, feeds,
+  and recordings stay at full level.
 * **Call light.** The blue light stays on while the voice is still coming out of the speakers, then goes out
   about a quarter second after it stops. Some Windows playback devices report a buffer of minutes. TrunkDeck
   ignores any report longer than the quarter second it asked for. Sound still plays through the Windows
@@ -230,7 +233,8 @@ Also in this beta:
 * **Control-channel signal meter** (1.7.2): the scanner display shows a signal meter on the control-channel row so you
   can compare sites and antennas.
 * **Display only** mode: the window shrinks to just the scanner display (resizable, draggable, always-on-top option);
-  double-click to get the full window back. Everything keeps running.
+  double-click to get the full window back. The mouse wheel over that window changes this PC's speaker volume.
+  Everything keeps running.
 * **Home network page:** from another computer on the same home network, a password-protected page that looks like the
   Monitor (scanner display, signal meter, active calls, talkgroups). Listen, start and stop, mute, and hold. Turn it
   on from Setup & Help → Home network. For the home network only.

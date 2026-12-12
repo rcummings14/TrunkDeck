@@ -255,6 +255,7 @@ public class HelpPage extends JPanel {
                 + "If the desktop has no tray (stock Fedora / GNOME: install the <i>AppIndicator and KStatusNotifierItem Support</i> extension) <i>System tray</i> is greyed out and X quits as before.</li>"
                 + "<li><b>Display only</b> (header button, or Ctrl+D): the window drops its title bar and shows just the big display. Drag the panel to move it, and drag an edge or a corner to resize it; the display grows with the window. "
                 + "Double-click the panel for the full window (a double-click on the touch buttons does not). Esc and Ctrl+D do the same. Right-click for <b>Exit Display-Only</b>, <b>Always on top</b>, <b>Mute speaker</b>, <b>Minimize to tray</b> and <b>Close TrunkDeck</b>. "
+                + "Roll the mouse wheel over the window to raise or lower this PC's speaker, 5% a notch. Uploads, feeds and recordings stay at full level. "
                 + "Its size, place and Always on top are remembered. Monitoring, the speaker, recordings, feeds and uploads keep running the whole time. "
                 + "Large buttons along the bottom of the display, inside the panel: <b>Mute all</b> silences what you hear here and on Listen, while calls are still decoded, logged, recorded and streamed. "
                 + "<b>Mute talkgroup</b> mutes the talkgroup on the display (or the latest call if nothing is on the air) everywhere, and keeps it in the <b>Muted list</b>. "
