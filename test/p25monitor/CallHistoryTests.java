@@ -29,6 +29,10 @@ public final class CallHistoryTests {
         String[] row = CallHistory.fields(e, t, s);
         check(row[0].equals("2026-11-19") && row[1].equals("16:22:05"), "full date and time (" + row[0] + " " + row[1] + ")");
         check(row[4].equals("2001") && row[8].equals("851.01250") && row[10].equals("14") && row[11].equals("-41"), "TG, MHz, seconds and level as in the log");
+        check(row.length == 14 && row[12].isEmpty() && row[13].equals("PHASE 1"), "bit errors stay blank until measured, and details stay last");
+        e.bitsPerFrame = 1.2;
+        String[] measured = CallHistory.fields(e, t, s);
+        check(measured[11].equals("-41") && measured[12].equals("1.2") && measured[13].equals("PHASE 1"), "a measured bit-error average is saved to one decimal (" + measured[12] + ")");
         String line = CallHistory.line(row);
         check(line.startsWith("2026-11-19,16:22:05,\"Example County, North\",P25,2001,\"FIRE \"\"DISPATCH\"\"\",Fire,"), "commas and quotes are quoted for Excel: " + line);
 
@@ -64,7 +68,7 @@ public final class CallHistoryTests {
         Path out = dir.resolve("export.csv");
         CallHistory.write(out, List.of(row, CallHistory.fields(analog, null, s)));
         List<String> lines = Files.readAllLines(out, StandardCharsets.UTF_8);
-        check(lines.size() == 3 && lines.get(0).startsWith("﻿Date,Time,System") && lines.get(0).endsWith("Level dB,Details"), "export: byte-order mark, header and one row per call");
+        check(lines.size() == 3 && lines.get(0).startsWith("﻿Date,Time,System") && lines.get(0).endsWith("Level dB,Bit errors/frame,Details"), "export: byte-order mark, header and one row per call");
         check(!Files.exists(dir.resolve("export.csv.tmp")), "no temporary file left behind");
 
         Path hist = dir.resolve("call-history");
@@ -79,6 +83,39 @@ public final class CallHistoryTests {
         analog.receivedAt += 24L * 3600_000;
         CallHistory.appendNow(hist, CallHistory.fields(analog, null, s));
         check(Files.exists(hist.resolve("calls-2026-11-20.csv")), "the next day's calls go in the next day's file");
+
+        Path oldDay = hist.resolve("calls-2026-12-12.csv");
+        String oldHeader = "Date,Time,System,Protocol,TG,Alpha tag,Category,Radio,Freq MHz,Event,Secs,Level dB,Details";
+        String oldRow = "2026-12-12,09:01:02,\"City, FD\",P25,101,\"FIRE \"\"DISPATCH\"\"\",Fire,1234,453.73750,Group Call,8,-40,\"PHASE 1, extra\"";
+        Files.writeString(oldDay, CallHistory.BOM + oldHeader + "\r\n" + oldRow + "\r\n", StandardCharsets.UTF_8);
+        CallEvent today = new CallEvent();
+        today.protocol = "APCO-25"; today.event = "Group Call"; today.talkgroup = 2001; today.radioId = 7;
+        today.frequencyMHz = 460.3; today.durationMs = 3000; today.levelDb = -33; today.bitsPerFrame = 1.5;
+        today.details = "PHASE 1";
+        today.receivedAt = new GregorianCalendar(2026, Calendar.DECEMBER, 12, 18, 5, 6).getTimeInMillis();
+        CallHistory.appendNow(hist, CallHistory.fields(today, t, s));
+        List<List<String>> upgraded = Csv.parse(Files.readString(oldDay, StandardCharsets.UTF_8));
+        check(upgraded.size() == 3 && upgraded.get(0).get(12).equals("Bit errors/frame") && upgraded.get(0).get(13).equals("Details"),
+                "an older daily file gains the bit-errors column");
+        check(upgraded.get(1).get(2).equals("City, FD") && upgraded.get(1).get(5).equals("FIRE \"DISPATCH\"")
+                && upgraded.get(1).get(12).isEmpty() && upgraded.get(1).get(13).equals("PHASE 1, extra"),
+                "older calls keep a blank bit-errors cell before details");
+        check(upgraded.get(2).get(12).equals("1.5") && upgraded.get(2).get(13).equals("PHASE 1"), "the new call stores its bit errors");
+        check(!Files.exists(oldDay.resolveSibling("calls-2026-12-12.csv.tmp")), "upgrade leaves no temporary file");
+        CallHistory.appendNow(hist, CallHistory.fields(today, t, s));
+        upgraded = Csv.parse(Files.readString(oldDay, StandardCharsets.UTF_8));
+        check(upgraded.size() == 4 && upgraded.stream().filter(r -> "Date".equals(r.get(0))).count() == 1,
+                "a file that already has the column is only appended");
+
+        Path foreign = hist.resolve("calls-2026-12-13.csv");
+        Files.writeString(foreign, "Date,Time,Note\r\n2026-12-13,01:00:00,kept\r\n", StandardCharsets.UTF_8);
+        CallEvent otherDay = new CallEvent();
+        otherDay.event = "Group Call"; otherDay.bitsPerFrame = 2;
+        otherDay.receivedAt = new GregorianCalendar(2026, Calendar.DECEMBER, 13, 2, 0, 0).getTimeInMillis();
+        CallHistory.appendNow(hist, CallHistory.fields(otherDay, null, null));
+        String foreignText = Files.readString(foreign, StandardCharsets.UTF_8);
+        check(foreignText.startsWith("Date,Time,Note") && foreignText.contains("kept") && foreignText.contains(",2.0,"),
+                "a hand-edited daily file keeps its header and still gets the new call");
 
         // saved column layout
         JTable table = new JTable(new DefaultTableModel(new Object[]{"A", "B", "C", "D"}, 0));
@@ -96,5 +133,31 @@ public final class CallHistoryTests {
         check(ColumnLayout.encode(table).equals("2:120,0:70"), "a smaller set of columns (Simple view) has its own layout");
         ColumnLayout.apply(table, all, cols, defW, "garbage,1:x");
         check(table.getColumnCount() == 4, "a damaged setting falls back to the defaults");
+
+        Talkgroup muted = new Talkgroup(); muted.decimal = 2001; muted.muted = true;
+        check(MonitorPage.hiddenFromLog(s, e, muted), "a muted talkgroup stays out of the live call log");
+        Talkgroup clear = new Talkgroup(); clear.decimal = 2001;
+        check(!MonitorPage.hiddenFromLog(s, e, clear), "an unmuted talkgroup stays in the live call log");
+        CallEvent enc = new CallEvent(); enc.event = "Encrypted Group Call"; enc.talkgroup = 9; enc.details = "ENCRYPTED";
+        check(!MonitorPage.hiddenFromLog(s, enc, null), "an encrypted call that is not muted still shows");
+        s.talkgroups.add(muted);
+        CallEvent later = new CallEvent(); later.event = "Group Call"; later.talkgroup = 2001; later.frequencyMHz = 851.0125;
+        check(MonitorPage.hiddenFromLog(s, later, null), "a later update to a muted talkgroup stays out of the live call log");
+        CallEvent emerg = new CallEvent(); emerg.event = "Emergency Group Call"; emerg.talkgroup = 2001;
+        check(MonitorPage.hiddenFromLog(s, emerg, null), "an emergency on a muted talkgroup stays out of the live call log");
+        Talkgroup other = new Talkgroup(); other.decimal = 42;
+        CallEvent skipped = new CallEvent(); skipped.event = "Group Call"; skipped.talkgroup = 42; skipped.details = "LISTED";
+        check(!MonitorPage.hiddenFromLog(s, skipped, other), "a call skipped for another reason still shows");
+        s.lockout.add(Math.round(analog.frequencyMHz * 1e6));
+        check(MonitorPage.hiddenFromLog(s, analog, null), "a locked-out frequency stays out of the live call log");
+        CallEvent open = new CallEvent(); open.event = "Analog Call"; open.talkgroup = -1; open.frequencyMHz = 154.25; open.to = "Roads";
+        check(!MonitorPage.hiddenFromLog(s, open, null), "a frequency that is not locked out still shows");
+        RadioSystem dmr = new RadioSystem(); dmr.kind = RadioSystem.DMR;
+        Talkgroup range = new Talkgroup(); range.decimal = 100; range.rangeEnd = 199; range.muted = true;
+        dmr.talkgroups.add(range);
+        CallEvent inRange = new CallEvent(); inRange.event = "Group Call"; inRange.talkgroup = 150; inRange.protocol = "DMR";
+        check(MonitorPage.hiddenFromLog(dmr, inRange, null), "a DMR id inside a muted range stays out of the live call log");
+        muted.muted = false;
+        check(!MonitorPage.hiddenFromLog(s, e, clear), "unmuting does not by itself hide the talkgroup");
     }
 }

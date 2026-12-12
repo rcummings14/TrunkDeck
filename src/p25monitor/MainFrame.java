@@ -15,7 +15,10 @@ public class MainFrame extends JFrame {
     final ScannerDisplay display = new ScannerDisplay();
     final CardLayout cards = new CardLayout();
     final JPanel pages = new JPanel(cards);
-    final Map<String, JToggleButton> nav = new LinkedHashMap<>();
+    /** Page menu. Simple view leaves Engine out. */
+    final JComboBox<String> pageBox = new JComboBox<>();
+    /** True while the page menu is being rebuilt, so it does not switch pages by itself. */
+    boolean loadingPage;
     final JComboBox<RadioSystem> systemBox = new JComboBox<>();
     final JButton startBtn = new JButton();
     /** Only for system settings that need the radio engine restarted (talkgroup and stream edits apply at once, 1.4.4). */
@@ -46,6 +49,8 @@ public class MainFrame extends JFrame {
     final JLabel advancedNote = new JLabel();
     /** Pages only in the Advanced view. */
     static final Set<String> ADVANCED_PAGES = Set.of("Engine");
+    static final String[] PAGE_NAMES = {
+            "Monitor", "Talkgroups", "Systems", "Streams", "Recordings", "Engine", "Setup & Help"};
     String currentPage = "Monitor";
     /** System tray icon and the close / minimize to tray behaviour (1.4.7). */
     final Tray tray;
@@ -116,6 +121,7 @@ public class MainFrame extends JFrame {
 
         lanCard = new LanCard(this);
         monitor = new MonitorPage(this);
+        wireRail();
         talkgroups = new TalkgroupPage(this);
         systemsPage = new SystemsPage(this);
         streamsPage = new StreamsPage(this);
@@ -346,15 +352,17 @@ public class MainFrame extends JFrame {
         simpleMode = simple;
         (simple ? simpleBtn : advancedBtn).setSelected(true);
         if (save) { app.settings.setProperty("ui.view", simple ? "simple" : "advanced"); app.saveSettings(); }
-        for (String pg : ADVANCED_PAGES) { JToggleButton b = nav.get(pg); if (b != null) b.setVisible(!simple); }
         advancedNote.setVisible(simple && !compact);
         monitor.setSimple(simple);
         talkgroups.setSimple(simple);
         display.simple = simple;
         display.repaint();
         if (simple && ADVANCED_PAGES.contains(currentPage)) show("Monitor");
+        fillPageBox();
         getContentPane().revalidate();
         getContentPane().repaint();
+        packNav();
+        SwingUtilities.invokeLater(this::alignRail);
     }
 
     /** "Tint the whole app": the controls' accent follows the display colours (or the standard cyan). Look only. */
@@ -370,55 +378,170 @@ public class MainFrame extends JFrame {
         if ("Streams".equals(page) && streamName != null) streamsPage.select(streamName);
     }
 
+    static Theme.Glyph pageGlyph(String name) {
+        return switch (name) {
+            case "Monitor" -> Theme.Glyph.MONITOR;
+            case "Talkgroups" -> Theme.Glyph.TALKGROUPS;
+            case "Systems" -> Theme.Glyph.SYSTEMS;
+            case "Streams" -> Theme.Glyph.STREAMS;
+            case "Recordings" -> Theme.Glyph.RECORDINGS;
+            case "Engine" -> Theme.Glyph.RADIO;
+            default -> Theme.Glyph.HELP;
+        };
+    }
+
     JComponent navRail() {
         JPanel rail = new JPanel();
         rail.setLayout(new BoxLayout(rail, BoxLayout.Y_AXIS));
         rail.setBackground(Theme.BG);
-        rail.setBorder(new EmptyBorder(4, 12, 12, 12));
-        ButtonGroup g = new ButtonGroup();
-        Object[][] items = {{"Monitor", Theme.Glyph.MONITOR}, {"Talkgroups", Theme.Glyph.TALKGROUPS}, {"Systems", Theme.Glyph.SYSTEMS},
-                {"Streams", Theme.Glyph.STREAMS}, {"Recordings", Theme.Glyph.RECORDINGS}, {"Engine", Theme.Glyph.RADIO}, {"Setup & Help", Theme.Glyph.HELP}};
-        for (Object[] it : items) {
-            String name = (String) it[0];
-            JToggleButton b = new JToggleButton(name, Theme.icon((Theme.Glyph) it[1], 20, Theme.DIM));
-            b.setSelectedIcon(Theme.icon((Theme.Glyph) it[1], 20, Theme.CYAN));
-            b.setHorizontalAlignment(SwingConstants.LEFT);
-            b.setIconTextGap(12);
-            b.setFont(Theme.ui(Font.BOLD, 13f));
-            b.setMaximumSize(new Dimension(190, 46));
-            b.setPreferredSize(new Dimension(190, 46));
-            b.setToolTipText(name);
-            b.setFocusPainted(false);
-            b.putClientProperty("JButton.buttonType", "toolBarButton");
-            b.addActionListener(e -> show(name));
-            g.add(b);
-            nav.put(name, b);
-            rail.add(b);
-            rail.add(Box.createVerticalStrut(4));
-        }
+        rail.setBorder(new EmptyBorder(8, 12, 0, 12));
+        rail.setMinimumSize(new Dimension(70, 28));
+        JLabel pageLbl = new JLabel("PAGE");
+        pageLbl.setForeground(Theme.DIM);
+        pageLbl.setFont(Theme.mono(Font.BOLD, 11f));
+        pageLbl.setAlignmentX(Component.LEFT_ALIGNMENT);
+        pageLbl.setBorder(new EmptyBorder(0, 2, 4, 0));
+        rail.add(pageLbl);
+        pageBox.setFont(Theme.ui(Font.BOLD, 13f));
+        pageBox.setMaximumRowCount(PAGE_NAMES.length);
+        pageBox.setToolTipText("Page");
+        pageBox.setAlignmentX(Component.LEFT_ALIGNMENT);
+        pageBox.setRenderer(new DefaultListCellRenderer() {
+            public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean selected, boolean focus) {
+                super.getListCellRendererComponent(list, value, index, selected, focus);
+                String name = value == null ? "" : value.toString();
+                setText(name);
+                setIcon(Theme.icon(pageGlyph(name), 16, Theme.DIM));
+                setFont(Theme.ui(Font.BOLD, 13f));
+                return this;
+            }
+        });
+        pageBox.addActionListener(e -> {
+            if (loadingPage) return;
+            Object sel = pageBox.getSelectedItem();
+            if (sel != null && !sel.toString().equals(currentPage)) show(sel.toString());
+        });
+        rail.add(pageBox);
         advancedNote.setText("<html><span style='color:#56677a;font-size:9px'>Engine &amp; diagnostics:<br>switch to Advanced view</span></html>");
-        advancedNote.setBorder(new EmptyBorder(6, 4, 0, 0));
+        advancedNote.setBorder(new EmptyBorder(6, 2, 0, 0));
+        advancedNote.setAlignmentX(Component.LEFT_ALIGNMENT);
         advancedNote.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         advancedNote.setToolTipText("Click to show the Advanced view (tuner, engine and diagnostics pages)");
         advancedNote.addMouseListener(new MouseAdapter() { public void mouseClicked(MouseEvent e) { setSimple(false); } });
+        rail.add(Box.createVerticalStrut(4));
         rail.add(advancedNote);
-        rail.add(Box.createVerticalGlue());
         updateVersionLabel();
+        verLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        rail.add(Box.createVerticalStrut(2));
         rail.add(verLabel);
-        return rail;
+        rail.add(Box.createVerticalGlue());
+        // Plain split, no saved fraction. Layouts.split would write ui.split and fight this line.
+        navPane = rail;
+        fillPageBox();
+        packNav();
+        hitLists = new HitLists(this);
+        railSplit = new JSplitPane(JSplitPane.VERTICAL_SPLIT, true, navPane, hitLists);
+        railSplit.setResizeWeight(0.22);
+        railSplit.setDividerSize(0);
+        railSplit.setBorder(BorderFactory.createEmptyBorder());
+        railSplit.setOpaque(false);
+        return railSplit;
+    }
+
+    /** Page dropdown, the rail split, and the hit lists. The split is not dragged and saves nothing. */
+    JPanel navPane;
+    JSplitPane railSplit;
+    HitLists hitLists;
+    /** True while code is moving the rail divider. */
+    boolean aligning;
+
+    void wireRail() {
+        railSplit.addComponentListener(new ComponentAdapter() {
+            public void componentResized(ComponentEvent e) { scheduleAlign(); }
+        });
+        if (monitor.activeCard != null) monitor.activeCard.addComponentListener(new ComponentAdapter() {
+            public void componentResized(ComponentEvent e) { scheduleAlign(); }
+            public void componentMoved(ComponentEvent e) { scheduleAlign(); }
+        });
+    }
+
+    void scheduleAlign() {
+        if (aligning) return;
+        SwingUtilities.invokeLater(() -> { if (!aligning) alignRail(); });
+    }
+
+    /** Puts Engine in the menu only in Advanced view, and keeps the current page selected. */
+    void fillPageBox() {
+        if (pageBox == null) return;
+        loadingPage = true;
+        try {
+            pageBox.removeAllItems();
+            for (String name : PAGE_NAMES) {
+                if (simpleMode && ADVANCED_PAGES.contains(name)) continue;
+                pageBox.addItem(name);
+            }
+            pageBox.setSelectedItem(currentPage);
+        } finally { loadingPage = false; }
+    }
+
+    /** Width of the page dropdown. Narrow windows keep the name and only shrink the box. */
+    void packNav() {
+        if (pageBox == null || navPane == null) return;
+        int w = compact ? 46 : 190;
+        pageBox.setPreferredSize(new Dimension(w, 36));
+        pageBox.setMaximumSize(new Dimension(Integer.MAX_VALUE, 36));
+        pageBox.setMinimumSize(new Dimension(28, 28));
+        for (Component c : navPane.getComponents()) {
+            if (c == pageBox || c instanceof Box.Filler || !(c instanceof JComponent jc)) continue;
+            int h = Math.max(1, jc.getPreferredSize().height);
+            jc.setMaximumSize(new Dimension(Integer.MAX_VALUE, h));
+            jc.setAlignmentX(Component.LEFT_ALIGNMENT);
+        }
+        navPane.revalidate();
+    }
+
+    /**
+     * Puts the top of the hit lists on the top of the active-calls card.
+     * The dropdown stays in the band beside the scanner. Other pages keep the last proportion.
+     * A short window still leaves the lists about 120 px; the dropdown band is not forced taller than the scanner.
+     */
+    void alignRail() {
+        if (railSplit == null || aligning) return;
+        if (railSplit.getDividerSize() != 0) railSplit.setDividerSize(0);
+        int total = railSplit.getHeight();
+        if (total <= 0) return;
+        JComponent card = monitor == null ? null : monitor.activeCard;
+        boolean snap = "Monitor".equals(currentPage) && card != null && card.isShowing() && card.getHeight() > 0;
+        int loc;
+        if (snap) {
+            Point p = SwingUtilities.convertPoint(card, 0, 0, railSplit);
+            loc = p.y;
+        } else {
+            double weight = Math.max(0, Math.min(0.92, railSplit.getResizeWeight()));
+            loc = (int) Math.round(weight * total);
+        }
+        int minLists = 120;
+        if (total <= minLists) loc = Math.max(0, total / 2);
+        else loc = Math.max(0, Math.min(total - minLists, loc));
+        double weight = Math.max(0, Math.min(0.92, loc / (double) total));
+        if (Math.abs(railSplit.getDividerLocation() - loc) <= 1) {
+            railSplit.setResizeWeight(weight);
+            return;
+        }
+        aligning = true;
+        try {
+            railSplit.setDividerLocation(loc);
+            railSplit.setResizeWeight(weight);
+        } finally { aligning = false; }
     }
 
     boolean compact;
-    /** Narrow windows: the navigation shows icons only (tooltips name them), leaving the width to the page. */
+    /** Narrow windows: the page menu stays a dropdown and only gets narrower. */
     void compactNav(boolean on) {
         if (on == compact) return;
         compact = on;
-        nav.forEach((name, b) -> {
-            b.setText(on ? "" : name);
-            Dimension d = new Dimension(on ? 46 : 190, 46);
-            b.setPreferredSize(d); b.setMaximumSize(d);
-            b.setHorizontalAlignment(on ? SwingConstants.CENTER : SwingConstants.LEFT);
-        });
+        packNav();
+        if (hitLists != null) hitLists.applyWidth();
         verLabel.setVisible(!on);
         displayOnlyBtn.setText(on ? "" : "Display only");
         advancedNote.setVisible(!on && simpleMode);
@@ -427,7 +550,7 @@ public class MainFrame extends JFrame {
         startBtn.setMinimumSize(new Dimension(on ? 150 : 190, 40));
         systemBox.setPreferredSize(new Dimension(on ? 230 : 320, 36));
         // new preferred sizes do not invalidate anything by themselves: revalidate the resized components (and so the header)
-        startBtn.revalidate(); systemBox.revalidate(); nav.values().forEach(JComponent::revalidate);
+        startBtn.revalidate(); systemBox.revalidate(); pageBox.revalidate();
         getContentPane().revalidate();
     }
 
@@ -441,10 +564,14 @@ public class MainFrame extends JFrame {
     void show(String page) {
         currentPage = page;
         cards.show(pages, page);
-        JToggleButton b = nav.get(page);
-        if (b != null) b.setSelected(true);
+        if (pageBox != null && !page.equals(pageBox.getSelectedItem())) {
+            loadingPage = true;
+            try { pageBox.setSelectedItem(page); }
+            finally { loadingPage = false; }
+        }
         if (page.equals("Recordings")) recordings.refresh();
         if (page.equals("Setup & Help")) help.refresh();
+        if ("Monitor".equals(page)) SwingUtilities.invokeLater(this::alignRail);
     }
 
     // ------------------------------------------------------------------ systems
@@ -499,6 +626,7 @@ public class MainFrame extends JFrame {
         RadioSystem s = app.current;
         if (s == null) return;
         nativeEngine.updateTalkgroups(s.talkgroups);
+        if (monitor != null) monitor.dropHidden();
         TouchControls.reconcile(app);
         if (displayOnly != null) displayOnly.refreshTouch();
         tgPending.add(s);
@@ -682,6 +810,8 @@ public class MainFrame extends JFrame {
         else display.setEngine("STOPPED", false);
         applyBtn.setVisible(dirty);
         if (tray != null) tray.tick();
+        if (hitLists != null) hitLists.refresh();
+        alignRail();
     }
 
     // ------------------------------------------------------------------ live events
@@ -821,6 +951,7 @@ public class MainFrame extends JFrame {
         setTitle(App.NAME + " \u2014 stopping\u2026");
         saveTalkgroupsNow(true);
         if (lanCard != null) lanCard.shutdown();
+        if (hitLists != null) hitLists.flushSave();
         nativeEngine.stop();
         AudioPlayer.stop();
         if (displayOnly != null) displayOnly.remember();

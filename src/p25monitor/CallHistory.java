@@ -17,7 +17,10 @@ import java.util.concurrent.Executors;
 public final class CallHistory {
     private CallHistory() {}
 
-    static final String[] HEADER = {"Date", "Time", "System", "Protocol", "TG", "Alpha tag", "Category", "Radio", "Freq MHz", "Event", "Secs", "Level dB", "Details"};
+    static final String[] HEADER = {"Date", "Time", "System", "Protocol", "TG", "Alpha tag", "Category", "Radio", "Freq MHz", "Event", "Secs", "Level dB", "Bit errors/frame", "Details"};
+    /** Daily files from before this column. The next save inserts a blank cell before Details. */
+    private static final String PREVIOUS_HEADER = line(new String[]{
+            "Date", "Time", "System", "Protocol", "TG", "Alpha tag", "Category", "Radio", "Freq MHz", "Event", "Secs", "Level dB", "Details"});
     static final String BOM = "﻿";
     private static final ExecutorService WRITER = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "call-history"); t.setDaemon(true); return t; });
 
@@ -41,6 +44,7 @@ public final class CallHistory {
                 e.event + (e.timeslot.isBlank() ? "" : " " + e.timeslot),
                 e.durationMs > 0 ? String.valueOf(e.durationMs / 1000) : "",
                 Double.isNaN(e.levelDb) ? "" : String.format(Locale.ROOT, "%.0f", e.levelDb),
+                Double.isNaN(e.bitsPerFrame) ? "" : String.format(Locale.ROOT, "%.1f", e.bitsPerFrame),
                 e.details};
     }
 
@@ -79,16 +83,62 @@ public final class CallHistory {
     static synchronized void appendNow(Path dir, String[] row) throws IOException {
         Files.createDirectories(dir);
         Path f = dailyFile(dir, row);
-        boolean fresh = !Files.exists(f) || Files.size(f) == 0;
         IOException last = null;
         for (int i = 0; i < 5; i++) {   // Excel may have the file open for a moment (it locks it while open: then this fails)
-            try (Writer w = Files.newBufferedWriter(f, StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND)) {
-                if (fresh) { w.write(BOM); w.write(line(HEADER)); w.write("\r\n"); }
-                w.write(line(row)); w.write("\r\n");
+            try {
+                if (!Files.exists(f) || Files.size(f) == 0) { writeFresh(f, row); return; }
+                String text = Files.readString(f, StandardCharsets.UTF_8);
+                if (headerOf(text).equals(PREVIOUS_HEADER)) { upgrade(f, text, row); return; }
+                writeRow(f, row);
                 return;
             } catch (IOException e) { last = e; try { Thread.sleep(200); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); break; } }
         }
         throw last;
+    }
+
+    /** First line, without the byte-order mark. */
+    private static String headerOf(String text) {
+        String first = text.startsWith(BOM) ? text.substring(BOM.length()) : text;
+        int cr = first.indexOf('\r'), nl = first.indexOf('\n'), cut = cr < 0 ? nl : nl < 0 ? cr : Math.min(cr, nl);
+        return cut < 0 ? first : first.substring(0, cut);
+    }
+
+    private static void writeFresh(Path f, String[] row) throws IOException {
+        try (Writer w = Files.newBufferedWriter(f, StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND)) {
+            w.write(BOM); w.write(line(HEADER)); w.write("\r\n");
+            w.write(line(row)); w.write("\r\n");
+        }
+    }
+
+    private static void writeRow(Path f, String[] row) throws IOException {
+        try (Writer w = Files.newBufferedWriter(f, StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND)) {
+            w.write(line(row)); w.write("\r\n");
+        }
+    }
+
+    /** Rewrites a file that still has the old header, inserting a blank bit-errors cell, then adds this row. */
+    private static void upgrade(Path f, String text, String[] row) throws IOException {
+        List<String[]> rows = new ArrayList<>();
+        List<List<String>> parsed = Csv.parse(text);
+        for (int i = 1; i < parsed.size(); i++) {
+            List<String> cells = new ArrayList<>(parsed.get(i));
+            if (cells.isEmpty()) cells.add("");
+            cells.add(cells.size() - 1, "");   // blank bit errors before Details
+            rows.add(cells.toArray(new String[0]));
+        }
+        rows.add(row);
+        Path tmp = f.resolveSibling(f.getFileName() + ".tmp");
+        try {
+            try (Writer w = Files.newBufferedWriter(tmp, StandardCharsets.UTF_8)) {
+                w.write(BOM); w.write(line(HEADER)); w.write("\r\n");
+                for (String[] r : rows) { w.write(line(r)); w.write("\r\n"); }
+            }
+            try { Files.move(tmp, f, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE); }
+            catch (IOException atomic) { Files.move(tmp, f, StandardCopyOption.REPLACE_EXISTING); }
+        } catch (IOException e) {
+            try { Files.deleteIfExists(tmp); } catch (IOException ignored) {}
+            throw e;
+        }
     }
 
     /** Waits for queued history rows (tests). */

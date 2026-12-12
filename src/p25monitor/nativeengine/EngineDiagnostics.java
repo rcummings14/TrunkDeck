@@ -73,6 +73,7 @@ final class EngineDiagnostics {
     String[][] voiceDiagnostics() {
         synchronized (e) {
             List<String[]> r = new ArrayList<>(poolRows());
+            r.addAll(e.frequencies.section());
             ActiveCall c = e.speaker.speaker;
             if (c == null) for (ActiveCall a : e.callMap.values()) if (a.vd != null && (c == null || a.lastVoice > c.lastVoice)) c = a;
             if (c != null) {
@@ -171,7 +172,10 @@ final class EngineDiagnostics {
             boolean live = c.vd != null || (c.conventional && c.voiceFrames > 0 && now - c.lastVoice < 1500);
             v.recording = live && ((c.t != null && c.t.record) || e.calls.recordAll());
             v.levelDb = levelOf(c);
-            if (c.imbeFrames > 0) v.bitsPerFrame = (double) c.imbeErrSum / c.imbeFrames;
+            if (c.imbeFrames > 0) {
+                v.bitsPerFrame = (double) c.imbeErrSum / c.imbeFrames;
+                if (c.ev != null) c.ev.bitsPerFrame = v.bitsPerFrame;   // same average, shown on the live call log while the call is up
+            }
             v.state = c.waiting ? "WAITING FOR TUNER" : c.encrypted ? "ENCRYPTED" : v.audible ? "PLAYING" : c.hang ? "HANG" : live && now - c.lastVoice < 800 ? "VOICE" : live ? "LISTENING" : "-";
             out.add(v);
         }

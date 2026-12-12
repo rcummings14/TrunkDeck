@@ -33,6 +33,8 @@ public final class NativeEngine {
     }
 
     public static final class Msg { public final long time; public final double mhz; public final String text; Msg(long t, double m, String s) { time = t; mhz = m; text = s; } }
+    /** One row of the session talkgroup hit list. An id below zero is a channel name, not a talkgroup number. */
+    public record TalkgroupHit(int id, String label, int hits) {}
     public interface FrameTap { void frame(int tg, long freq, byte[] imbe); }
 
     public static final class TunerSettings {
@@ -204,6 +206,10 @@ public final class NativeEngine {
     int iqRecorded;
     /** Voice channel usage seen in grants (frequency -> decayed count): where tuners are placed. */
     final Map<Long, Double> usage = new ConcurrentHashMap<>();
+    /** Hits and bit error rate per frequency for this run (diagnostics table and an occasional log line). */
+    final FrequencyLog frequencies = new FrequencyLog();
+    /** Session talkgroup hits, counted with the frequency hits and never locked together with that log. */
+    final TalkgroupLog talkgroupHits = new TalkgroupLog();
     /** Missed calls by reason, and the most recent ones. */
     final Map<String, Long> missed = new ConcurrentSkipListMap<>();
     final ConcurrentLinkedDeque<String> missedRecent = new ConcurrentLinkedDeque<>();
@@ -299,6 +305,8 @@ public final class NativeEngine {
         undecodable.clear(); tdma.clear(); ambeMissingLogged.set(false); voiceOnCcLogged.clear(); retunes = 0; follows = 0; phase2Calls = 0; emptyGrants = 0; recentlyEndedChannel.clear(); dmrRestHz = 0; dmrRestAt = 0; dmrWanted.clear(); lastDiag = null; iqRecorded = 0;
         lsmPreferred = "lsm".equalsIgnoreCase(s.nativeModulation); ccDemodLogged = ""; ccTdma = "tdma".equalsIgnoreCase(s.nativeModulation);
         usage.clear(); missed.clear(); missedRecent.clear(); peakConcurrent = 0; tuners.clear(); huntCount = 0; fixedWideCenter = 0; widePlanned = false;
+        frequencies.reset();
+        talkgroupHits.reset();
         conventional = s.fixedChannels(); parkedDecoders.clear(); scanTuner = null; scanGroups = List.of(); scanIndex = 0; lastScanAt = 0;
         speaker.holdFrequency(0); lastAnalogHeard = 0; lastAnalogAt = 0;
         nxdnSite = s.nxdnTrunk() ? new p25monitor.nxdn.NxdnSite(s::nxdnChannelHz) : null;
@@ -367,6 +375,7 @@ public final class NativeEngine {
         if (!tuners.contains(ccTuner)) tuners.add(0, ccTuner);
         if (conventional) arrangeConventional();
         else cc.buildDecoders(expectedNac);
+        if (conventional) frequencies.seed(ccFreqs);
         running = true;
         if (m == Mode.RTL) publishOpenTuners();
         state = conventional ? (scanGroups.size() > 1 ? "SCANNING CHANNELS" : "LISTENING") : "LOOKING FOR CONTROL CHANNEL";
@@ -1236,6 +1245,14 @@ public final class NativeEngine {
         return g.isEmpty() || (i >= 0 && i < g.size() && g.get(i).contains(hz));
     }
 
+    /** Parked or voice decoder currently on this frequency, or null. The last match wins. */
+    ChannelDecoder decoderFor(long hz) {
+        ChannelDecoder found = null;
+        for (ChannelDecoder d : ccDecoders) if (d.freqHz == hz) found = d;
+        for (Tuner t : tuners) for (ChannelDecoder d : t.decoders) if (d.freqHz == hz) found = d;
+        return found;
+    }
+
     List<ChannelDecoder> decodersOn(Tuner t) {
         List<ChannelDecoder> l = new ArrayList<>();
         if (t == null) return l;
@@ -1501,6 +1518,17 @@ public final class NativeEngine {
         return Double.isNaN(t.ppmErr) ? Double.NaN : t.ppmErr * f / 1e6;
     }
 
+    /** Fold no-sync resets and bit error rate, then one summary line at most every five minutes. */
+    void sampleFrequencyLog(long now) {
+        for (ChannelDecoder d : ccDecoders) frequencies.observe(d, now);
+        for (Tuner t : tuners) for (ChannelDecoder d : t.decoders) frequencies.observe(d, now);
+        for (ActiveCall c : callMap.values()) if (c.vd != null) frequencies.observe(c.vd, now);
+        String line = frequencies.report(now);
+        if (line == null) return;
+        log(line);
+        p25monitor.DiagLog.event("freq", line);
+    }
+
     // ------------------------------------------------------------------ housekeeping
     void housekeeping() {
         watchTuners();
@@ -1515,6 +1543,7 @@ public final class NativeEngine {
             tdma.refreshScrambler();
             nxdnHousekeeping(now);
             watchSync(now);
+            sampleFrequencyLog(now);
             noteTunerProblems();
             if (conventional) { conventionalHousekeeping(now); return; }
             try { dmrWatch(now); } catch (Throwable t) { log("DMR repeater watch: " + t); }
@@ -1841,6 +1870,10 @@ public final class NativeEngine {
     }
 
     public String[][] voiceDiagnostics() { return diag.voiceDiagnostics(); }
+    /** Session frequency hits (Hz, count). Does not take the engine lock. */
+    public List<long[]> frequencyHitCounts() { return frequencies.hits(); }
+    /** Session talkgroup hits. Does not take the engine lock. */
+    public List<TalkgroupHit> talkgroupHitCounts() { return talkgroupHits.snapshot(); }
     public synchronized List<String[]> tunerRows() { return diag.tunerRows(); }
     public synchronized Map<String, int[]> suggestions() { return diag.suggestions(); }
     public synchronized List<String> dongleRows() { return diag.dongleRows(); }

@@ -50,7 +50,9 @@ public final class ViewModeTests {
         edt(() -> { Theme.install(); fr[0] = new MainFrame(app); fr[0].setSize(1366, 740); fr[0].setVisible(true); });
         MainFrame f = fr[0];
         check(f.simpleMode && f.simpleBtn.isSelected() && f.simpleBtn.isShowing() && f.advancedBtn.isShowing(), "starts in Simple; the Simple | Advanced switch is in the header");
-        check(!f.nav.get("Engine").isVisible() && f.advancedNote.isVisible(), "Simple: Engine page hidden from the menu, with a note how to get it");
+        boolean engineListed = false;
+        for (int i = 0; i < f.pageBox.getItemCount(); i++) if ("Engine".equals(f.pageBox.getItemAt(i))) engineListed = true;
+        check(!engineListed && f.advancedNote.isVisible(), "Simple: Engine page hidden from the menu, with a note how to get it");
         f.nativeEngine.audioSinkOverride = new AudioOut.Sink() {
             long t0, n; public void open(int r) { t0 = System.nanoTime(); }
             public void write(byte[] b, int o, int l) { n += l / 2; long due = t0 + n * 125_000L, now = System.nanoTime(); if (due > now) try { Thread.sleep((due - now) / 1_000_000); } catch (InterruptedException e) { } }
@@ -111,7 +113,7 @@ public final class ViewModeTests {
         edt(() -> { f.setSimple(true); f.show("Talkgroups"); simp[0] = String.join("|", headers(f.talkgroups.table)); f.show("Monitor"); simpA[0] = String.join("|", headers(f.monitor.activeTable)); logShown[1] = f.monitor.table.isShowing(); meters[1] = !f.display.simple; });
         check(adv[0].equals("\u2605|Mute|Rec|Decimal|Hex|Alpha tag|Mode|Description|Tag|Category|Priority|Streams|Calls|Last heard|Color"), "Advanced talkgroup columns (" + adv[0] + ")");
         check(simp[0].equals("\u2605|Mute|Rec|Decimal|Alpha tag|Color|My Feed|Calls"), "Simple talkgroup columns: fav, mute, rec, TG, name, colour + a checkbox per stream (" + simp[0] + ")");
-        check(advA[0].equals("|TG|Alias|Freq MHz|Tuner|State|Time|Level|Bit errors/frame"), "Advanced active calls = 1.4.4 (" + advA[0] + ")");
+        check(advA[0].equals("|TG|Alias|Freq MHz|Tuner|State|Time|Level"), "Advanced active calls = 1.4.4 (" + advA[0] + ")");
         check(simpA[0].equals("|Talkgroup|TG|Radio|State"), "Simple active calls: talkgroup, TG, radio, state (" + simpA[0] + ")");
         check(logShown[0] && !logShown[1], "live call log: Advanced only");
         check(meters[0] && !meters[1], "display meters: Advanced only");

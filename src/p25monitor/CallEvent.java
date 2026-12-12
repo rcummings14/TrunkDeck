@@ -7,6 +7,8 @@ public class CallEvent {
     public long durationMs;
     /** Average signal level while voice was heard (dB, as in the active calls list), NaN if never measured. */
     public double levelDb = Double.NaN;
+    /** Average corrected bits per voice frame, NaN when no voice frames were decoded. */
+    public double bitsPerFrame = Double.NaN;
     public int talkgroup = -1;
     public int radioId = -1;
     public String timeslot = "";

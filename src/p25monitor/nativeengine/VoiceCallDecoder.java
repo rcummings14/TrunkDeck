@@ -104,6 +104,38 @@ final class VoiceCallDecoder {
         t.ppmErr = Double.isNaN(t.ppmErr) ? ppm : 0.5 * t.ppmErr + 0.5 * ppm;
     }
 
+    /**
+     * One transmission on this frequency: the first accepted voice of the call, and each one that starts after hang time.
+     * A frame rejected because the channel changed talkgroup is not counted. Muted and encrypted audio still is.
+     * The talkgroup list counts the same transmissions. A conventional channel shown by name is counted under that name.
+     */
+    void countTransmission(ActiveCall c, boolean firstOfCall) {
+        if (c == null || c.freq <= 0) return;
+        boolean resume = c.hang;
+        if (resume) { c.hang = false; c.ptts++; }
+        if (!resume && !firstOfCall) return;
+        ChannelDecoder d = c.vd != null ? c.vd : e.decoderFor(c.freq);
+        e.frequencies.noteHit(c.freq, d, System.currentTimeMillis());
+        noteTalkgroup(c);
+    }
+
+    /**
+     * One talkgroup hit for a transmission already counted on its frequency.
+     * Talkgroup 0 counts only for Fusion, or when the call is showing that id. A frequency label is not a talkgroup.
+     */
+    void noteTalkgroup(ActiveCall c) {
+        CallEvent ev = c.ev;
+        if (ev == null) return;
+        if (ev.talkgroup > 0) { e.talkgroupHits.noteId(ev.talkgroup); return; }
+        String to = ev.to == null ? "" : ev.to.trim();
+        if (ev.talkgroup == 0) {
+            if ("Fusion".equals(ev.protocol) || !to.isEmpty()) e.talkgroupHits.noteId(0);
+            return;
+        }
+        if (c.unitToUnit || to.isEmpty() || to.endsWith("MHz")) return;
+        e.talkgroupHits.noteName(to);
+    }
+
     void onVoice(ActiveCall c, byte[][] imbe, P25Framer.LinkControl lc, P25Framer.EncryptionSync ess) {
         if (c.ended) return;
         if (c.type2) noteType2Digital(c);
@@ -167,7 +199,7 @@ final class VoiceCallDecoder {
             else if (e.conventional) applyListenPolicy(c);
         }
         if (ess != null) { c.alg = ess.algorithm(); if (ess.encrypted()) { markEncrypted(c, ess.algorithmName()); if (e.conventional) c.eligible = false; } }
-        if (c.hang) { c.hang = false; c.ptts++; }
+        countTransmission(c, c.voiceFrames == 0);
         c.lastVoice = now;
         c.lastSeen = Math.max(c.lastSeen, now);
         c.voiceFrames++;
@@ -361,7 +393,7 @@ final class VoiceCallDecoder {
         long now = System.currentTimeMillis();
         c.ldus++;
         if (c.mismatchRun > 0) return;
-        if (c.hang) { c.hang = false; c.ptts++; }
+        countTransmission(c, c.p2Frames == 0);
         c.lastVoice = now;
         c.lastSeen = Math.max(c.lastSeen, now);
         c.p2Frames += frames.length;
@@ -414,7 +446,7 @@ final class VoiceCallDecoder {
             markEncrypted(c, m.alg > 0 && m.alg != 0x80 ? String.format("MAC algorithm %02X", m.alg) : "MAC service options");
         }
         switch (m.type) {
-            case P2Mac.PTT -> { c.lastSeen = Math.max(c.lastSeen, now); if (c.hang) { c.hang = false; c.ptts++; } }
+            case P2Mac.PTT -> { c.lastSeen = Math.max(c.lastSeen, now); countTransmission(c, false); }
             case P2Mac.END_PTT -> onVoiceEnd(c);
             case P2Mac.IDLE, P2Mac.HANGTIME -> { if (c.p2Frames > 0 && !c.hang) onVoiceEnd(c); }
             default -> { }
@@ -711,7 +743,7 @@ final class VoiceCallDecoder {
         synchronized (e) { c = e.callMap.get("Y" + f); }
         if (c == null || c.ended) return;
         long now = System.currentTimeMillis();
-        if (c.hang) { c.hang = false; c.ptts++; }
+        countTransmission(c, c.voiceFrames == 0);
         c.lastVoice = now; c.lastSeen = Math.max(c.lastSeen, now);
         c.voiceFrames++; c.ldus++;
         c.voiceMs += frames.length * 20L;
@@ -747,6 +779,7 @@ final class VoiceCallDecoder {
             e.callMap.put("A" + f, c);
             e.listener.callStarted(ev);
             e.log("Analog " + name + toneText(tone).toLowerCase(Locale.ROOT));
+            e.frequencies.noteHit(f, e.decoderFor(f), c.start);
         }
     }
 
@@ -767,7 +800,7 @@ final class VoiceCallDecoder {
         long now = System.currentTimeMillis();
         ChannelDecoder vd = c.vd;
         if (vd != null) vd.lastFrameAt = now;
-        if (c.hang) { c.hang = false; c.ptts++; }
+        countTransmission(c, c.voiceFrames == 0);
         c.lastVoice = now; c.lastSeen = Math.max(c.lastSeen, now);
         c.voiceFrames++; c.ldus++;
         c.voiceMs += frames.length * 20L;
@@ -847,7 +880,7 @@ final class VoiceCallDecoder {
         long now = System.currentTimeMillis();
         ChannelDecoder vd = c.vd;
         if (vd != null) vd.lastFrameAt = now;
-        if (c.hang) { c.hang = false; c.ptts++; }
+        countTransmission(c, c.voiceFrames == 0);
         c.lastVoice = now; c.lastSeen = Math.max(c.lastSeen, now);
         c.voiceFrames++;
         if (!c.type2) c.imbeFrames++;

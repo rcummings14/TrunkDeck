@@ -80,7 +80,7 @@ public class MonitorPage extends JPanel {
     int activeFontPt = 12;
     java.util.List<javax.swing.table.TableColumn> allLogCols;
     int[] logDefW, activeDefW;
-    static final int[] LOG_COLS = {0, 1, 2, 3, 4, 5, 6, 7, 8};
+    static final int[] LOG_COLS = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
     final JComboBox<String> speakerBox = new JComboBox<>(new String[]{"One call at a time (priority)", "Mix all calls", "Hold one talkgroup", "Queue all calls (one after another)"});
     /** Countdown shown when a system will auto-start after TrunkDeck opens. Hidden otherwise. */
     final JPanel autoStartBar = new JPanel(new BorderLayout(12, 0));
@@ -128,7 +128,7 @@ public class MonitorPage extends JPanel {
         north.add(f.display, BorderLayout.CENTER);
         holdBar.setOpaque(false);
         holdBar.add(holdBtn); holdBar.add(scanBtn); holdBar.add(downBtn); holdBar.add(upBtn); holdBar.add(lockBtn); holdBar.add(lockedBtn); holdBar.add(holdLbl);
-        lockBtn.setToolTipText("Lock out the channel you are hearing (or the one held): it is skipped - not played, recorded or scanned - until you unlock it. Saved with the system.");
+        lockBtn.setToolTipText("Lock out the channel you are hearing (or the one held): it is skipped - not played, recorded, scanned, or shown in the live call log - until you unlock it. Saved with the system.");
         lockedBtn.setToolTipText("Channels locked out on this system: choose one to unlock it");
         lockBtn.addActionListener(e -> lockoutNow());
         lockedBtn.addActionListener(e -> showLockedOut());
@@ -154,7 +154,7 @@ public class MonitorPage extends JPanel {
         table.setFillsViewportHeight(true);
         table.setShowVerticalLines(false);
         table.setDefaultRenderer(Object.class, new LiveRenderer());
-        int[] widths = {80, 70, 210, 120, 190, 90, 150, 60, 70};
+        int[] widths = {80, 70, 210, 120, 190, 90, 150, 60, 70, 90};
         for (int i = 0; i < widths.length; i++) table.getColumnModel().getColumn(i).setPreferredWidth(widths[i]);
         table.getSelectionModel().addListSelectionListener(e -> {
             int r = table.getSelectedRow();
@@ -386,7 +386,7 @@ public class MonitorPage extends JPanel {
         activeTable.setShowVerticalLines(false);
         activeTable.setRowHeight(22);
         activeTable.setDefaultRenderer(Object.class, new ActiveRenderer());
-        int[] aw = {26, 70, 190, 125, 50, 150, 60, 70, 90};
+        int[] aw = {26, 70, 190, 125, 50, 150, 60, 70};
         for (int i = 0; i < aw.length; i++) activeTable.getColumnModel().getColumn(i).setPreferredWidth(aw[i]);
         activeTable.getSelectionModel().addListSelectionListener(e -> {
             int r = activeTable.getSelectedRow();
@@ -431,7 +431,7 @@ public class MonitorPage extends JPanel {
         statusStrip = new StatusStrip(f);
         statusStrip.setBorder(new EmptyBorder(0, 0, 8, 0));
         allActiveCols = Layouts.columns(activeTable);
-        allActiveCols.get(9).setPreferredWidth(170);
+        allActiveCols.get(8).setPreferredWidth(170);
         allLogCols = Layouts.columns(table);
         logDefW = ColumnLayout.widths(allLogCols);
         activeDefW = ColumnLayout.widths(allActiveCols);
@@ -443,7 +443,7 @@ public class MonitorPage extends JPanel {
         focus(null);
     }
 
-    static final int[] ADV_COLS = {0, 1, 2, 3, 4, 5, 6, 7, 8}, SIMPLE_COLS = {0, 2, 1, 9, 5};
+    static final int[] ADV_COLS = {0, 1, 2, 3, 4, 5, 6, 7}, SIMPLE_COLS = {0, 2, 1, 8, 5};
     java.util.List<javax.swing.table.TableColumn> allActiveCols;
 
     /** Saved column order and widths (Simple and Advanced show different active-call columns, so each has its own). */
@@ -907,6 +907,7 @@ public class MonitorPage extends JPanel {
         activeModel.rows = new ArrayList<>(v);
         activeModel.fireTableDataChanged();
         for (int i = 0; i < activeModel.rows.size(); i++) if (activeModel.rows.get(i).tg == selTg) { activeTable.setRowSelectionInterval(i, i); break; }
+        if (!live.rows.isEmpty()) for (var c : v) if (!Double.isNaN(c.bitsPerFrame)) { live.fireTableRowsUpdated(0, live.rows.size() - 1); break; }
         long dec = v.stream().filter(c -> !c.state.startsWith("WAITING")).count(), wait = v.size() - dec;
         var sm = f.nativeEngine.speakerMode();
         String spk = "SPEAKER: " + (sm == p25monitor.nativeengine.NativeEngine.SpeakerMode.MIX ? "MIX" : sm == p25monitor.nativeengine.NativeEngine.SpeakerMode.HOLD ? "HOLD TG " + f.nativeEngine.holdTg()
@@ -925,6 +926,7 @@ public class MonitorPage extends JPanel {
         long hz = ne.lockoutTarget();
         if (hz <= 0) { f.toast("Nothing heard yet to lock out."); return; }
         ne.lockout(hz);
+        dropHidden();
         saveLockout();
         f.toast("Locked out " + channelText(hz) + ". Press Locked out to unlock it.");
         refreshHold();
@@ -1051,7 +1053,39 @@ public class MonitorPage extends JPanel {
     /** The talkgroup to hold: only the one on the air right now. */
     int touchHoldTarget() { return f.display.shownTalkgroup(); }
 
-    void updated() { if (!live.rows.isEmpty()) live.fireTableRowsUpdated(0, live.rows.size() - 1); }   // keeps the selection (Export CSV)
+    void updated() {
+        dropHidden();
+        if (!live.rows.isEmpty()) live.fireTableRowsUpdated(0, live.rows.size() - 1);   // keeps the selection (Export CSV)
+    }
+
+    /**
+     * A muted talkgroup, or a frequency locked out on this system, is left out of the live call log.
+     * Daily history, the hot list, recordings and the speaker are unchanged. A row is not put back if it is unmuted.
+     */
+    static boolean hiddenFromLog(RadioSystem s, CallEvent e, Talkgroup tg) {
+        if (e == null) return false;
+        if (tg != null && tg.muted) return true;
+        if (s == null) return false;
+        if (e.talkgroup >= 0) {
+            Talkgroup listed = s.find(e.talkgroup);
+            if (listed != null && listed.muted) return true;
+        }
+        return e.frequencyMHz > 0 && s.lockout.contains(Math.round(e.frequencyMHz * 1e6));
+    }
+
+    /** Drops live-log rows whose talkgroup is now muted, or whose frequency is now locked out. */
+    void dropHidden() {
+        int before = live.rows.size();
+        if (before == 0) return;
+        int sel = table.getSelectedRow();
+        CallEvent keep = sel >= 0 && sel < before ? live.rows.get(sel).e : null;
+        RadioSystem s = f.app.current;
+        live.rows.removeIf(r -> hiddenFromLog(s, r.e, r.tg));
+        if (live.rows.size() == before) return;
+        live.fireTableDataChanged();
+        if (keep == null) return;
+        for (int i = 0; i < live.rows.size(); i++) if (live.rows.get(i).e == keep) { table.setRowSelectionInterval(i, i); return; }
+    }
 
     void showAutoStart(String name, int seconds) {
         autoStartLbl.setText(App.autoStartMessage(name, seconds));
@@ -1071,14 +1105,15 @@ public class MonitorPage extends JPanel {
     void add(CallEvent e, Talkgroup listed, Talkgroup any) {
         if (!e.isVoiceCall() || e.ended) history(e);   // voice calls are saved when they end, with their length
         if (hideData.isSelected() && !e.isVoiceCall() && !e.isEmergency()) return;
-        live.rows.add(0, new Row(e, any));
-        if (live.rows.size() > 1000) live.rows.remove(live.rows.size() - 1);
-        live.fireTableRowsInserted(0, 0);
         if (any != null && e.isVoiceCall()) {
             hotModel.removeElement(any);
             hotModel.add(0, any);
             while (hotModel.size() > 30) hotModel.remove(hotModel.size() - 1);
         }
+        if (hiddenFromLog(f.app.current, e, any)) return;   // muted or locked out: still heard by the engine, not shown here
+        live.rows.add(0, new Row(e, any));
+        if (live.rows.size() > 1000) live.rows.remove(live.rows.size() - 1);
+        live.fireTableRowsInserted(0, 0);
     }
 
     // ----------------------------------------------------------------
@@ -1086,7 +1121,7 @@ public class MonitorPage extends JPanel {
 
     class LiveModel extends AbstractTableModel {
         final List<Row> rows = new ArrayList<>();
-        final String[] cols = {"Time", "TG", "Alpha tag", "Category", "Radio", "Freq MHz", "Event", "Secs", "Level"};
+        final String[] cols = {"Time", "TG", "Alpha tag", "Category", "Radio", "Freq MHz", "Event", "Secs", "Level", "Bit errors/frame"};
         public int getRowCount() { return rows.size(); }
         public int getColumnCount() { return cols.length; }
         public String getColumnName(int c) { return cols[c]; }
@@ -1102,14 +1137,16 @@ public class MonitorPage extends JPanel {
                 case 5: return e.frequencyMHz > 0 ? String.format(Locale.ROOT, "%.5f", e.frequencyMHz) : "";
                 case 6: return e.event + (e.timeslot.isBlank() ? "" : " " + e.timeslot);
                 case 7: return e.durationMs > 0 ? String.valueOf(e.durationMs / 1000) : "";
-                default: return Double.isNaN(e.levelDb) ? "" : String.format(Locale.ROOT, "%.0f dB", e.levelDb);
+                case 8: return Double.isNaN(e.levelDb) ? "" : String.format(Locale.ROOT, "%.0f dB", e.levelDb);
+                case 9: return Double.isNaN(e.bitsPerFrame) ? "-" : String.format(Locale.ROOT, "%.1f", e.bitsPerFrame);
+                default: return "";
             }
         }
     }
 
     class ActiveModel extends AbstractTableModel {
         java.util.List<p25monitor.nativeengine.CallView> rows = new ArrayList<>();
-        final String[] cols = {"", "TG", "Alias", "Freq MHz", "Tuner", "State", "Time", "Level", "Bit errors/frame", "Radio"};
+        final String[] cols = {"", "TG", "Alias", "Freq MHz", "Tuner", "State", "Time", "Level", "Radio"};
         public int getRowCount() { return rows.size(); }
         public int getColumnCount() { return cols.length; }
         public String getColumnName(int c) { return cols[c]; }
@@ -1124,8 +1161,7 @@ public class MonitorPage extends JPanel {
                 case 5 -> v.state + (v.onSpeaker && !v.audible && !v.state.equals("HANG") ? " (SPEAKER)" : "");
                 case 6 -> String.format("%d:%02d", v.durationMs / 60000, v.durationMs / 1000 % 60);
                 case 7 -> Double.isNaN(v.levelDb) ? "-" : String.format(Locale.ROOT, "%.0f dB", v.levelDb);
-                case 9 -> v.src > 0 ? (f.app.current != null ? f.app.current.radioLabel(v.src) : String.valueOf(v.src)) : "-";
-                case 8 -> Double.isNaN(v.bitsPerFrame) ? "-" : String.format(Locale.ROOT, "%.1f", v.bitsPerFrame);
+                case 8 -> v.src > 0 ? (f.app.current != null ? f.app.current.radioLabel(v.src) : String.valueOf(v.src)) : "-";
                 default -> "";
             };
         }

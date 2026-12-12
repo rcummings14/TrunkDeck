@@ -36,7 +36,7 @@ public final class Jargon {
         put("Radio Reference mode: D = digital, E = encrypted (can't be heard), T = TDMA (Phase 2). Encrypted talkgroups show in violet.", "Mode");
         put("Priority 1-100 (1 = most important): when calls overlap, the speaker plays the higher priority one.", "Priority");
         put("Record: save every call on this talkgroup as an audio file. Play it from the Recordings page or the call log.", "Rec");
-        put("Mute / lock out: never play this talkgroup on the speaker and don't follow its calls.", "Mute");
+        put("Mute / lock out: never play this talkgroup on the speaker, don't follow its calls, and leave it out of the live call log.", "Mute");
         put("Favorite: listen to it in \"Favorites only\" mode, highlighted in lists.", "\u2605", "Fav");
         put("Colour of this talkgroup's name and number while it is on the air. Default keeps the display theme. The talkgroup list itself does not change colour. Sites of the same system share it.", "Color");
         put("The talkgroup number (decimal), as on Radio Reference.", "TG", "Decimal");

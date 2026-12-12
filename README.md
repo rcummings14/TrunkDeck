@@ -62,6 +62,24 @@ window does not hide its dongles. In use means the dongle is actually open.
 
 Also in this beta:
 
+* **Live call log.** A muted talkgroup and a locked-out frequency are left out of the live call log. The
+  speaker, recordings, and uploads are unchanged. Daily history still records those calls when Save daily
+  history is on. Encrypted, unlisted, and other calls stay in the log.
+* **Frequency and talkgroup hits.** While monitoring, the left side shows how many times each frequency and
+  each talkgroup was heard this session. The page choice is a dropdown above those lists, and the lists line
+  up with the top of Active calls. Counts clear the next time START is pressed. **Save logs**, under the
+  lists, is off until you check it. Checking it creates Monday through Sunday folders next to `trunkdeck.log`
+  in this profile's logs folder and writes one CSV pair for the session, named from the time monitoring
+  started. A session that runs past midnight stays in the start day's folder. Stopping leaves the last counts
+  on screen. The files are not loaded back into the lists. Turning Save logs off does not delete the folders.
+* **Bit error rate on the Engine page.** Voice call diagnostics lists each frequency's hit count and bit
+  error rate for this session, and an occasional Frequencies line is written in the engine log. That percent
+  is not Bit errors/frame, and it is not in the hit CSVs.
+* **Bit errors/frame.** This is the average corrected bits per voice frame. It is now a column on the live
+  call log. Active calls no longer shows it. The screen shows a dash when there were no voice frames. Export
+  CSV and Save daily history write the number after the signal level, or leave it blank when none were
+  measured. A daily file from before this build gets a blank cell inserted before Details the next time a
+  call is saved.
 * **Call light.** The blue light stays on while the voice is still coming out of the speakers, then goes out
   about a quarter second after it stops. Some Windows playback devices report a buffer of minutes. TrunkDeck
   ignores any report longer than the quarter second it asked for. Sound still plays through the Windows
@@ -173,7 +191,7 @@ Also in this beta:
     still recorded while you hold.
 * **Call log for Excel:** **Export CSV…** under the live call log saves the selected rows (or all of them), and
   **Save daily history** (optional, off by default) writes every call to a CSV file per day in the recordings folder's
-  `call-history` folder. Each call has its date, time, talkgroup, radio, frequency, length and signal level.
+  `call-history` folder. Each call has its date, time, talkgroup, radio, frequency, length, signal level and bit errors per frame.
 * **Column order and widths** of Active calls and the live call log are remembered after a restart. Right-click a
   column header → **Reset columns**.
 * **Paste a frequency table** into the Channels box of a conventional system (analog FM, P25, DMR or NXDN): rows
