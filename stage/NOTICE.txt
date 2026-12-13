@@ -16,13 +16,13 @@ source/test/p25monitor/p25/CodeTablesTests.java checks them against the values p
 
 The NXDN decoder (source/src/p25monitor/nxdn) is TrunkDeck's own code, written for this program. The NXDN Forum
 specifications (NXDN TS 1-A and related parts) were not used directly. The protocol facts it relies on were read from
-the open-source sdrtrunk decoder (GPL-3.0, https://github.com/DSheirer/sdrtrunk): the frame sync word, LICH layout,
+Dennis Sheirer's open-source SDRTrunk decoder (GPL-3.0, https://github.com/DSheirer/sdrtrunk): the frame sync word, LICH layout,
 PN9 scrambler, interleaver sizes, convolutional code polynomials and puncturing patterns, CRC polynomials, and layer 3
 message field positions. No sdrtrunk source code, class structure or comments were copied. Facts such as polynomials
 and bit positions are part of the air interface and are not copyrightable expression.
 
 The analog FM receiver (source/src/p25monitor/analog) is TrunkDeck's own code. Its CTCSS tone list is the standard
-EIA/TIA set. The general approach (Goertzel tone measurement on 8 kHz audio) was compared with sdrtrunk's
+EIA/TIA set. The general approach (Goertzel tone measurement on 8 kHz audio) was compared with Dennis Sheirer's SDRTrunk
 NBFM decoder; no code was copied.
 
 The Motorola Type II (SmartNet / SmartZone) decoder (source/src/p25monitor/motorola) is TrunkDeck's own code, written
@@ -45,7 +45,7 @@ The full list, with licence texts, is in licenses/THIRD-PARTY.txt. In short:
   - java-lame (LGPL-3.0): source in source/third-party.
   - JTransforms and JLargeArrays (BSD-2-Clause), Apache Commons Math (Apache-2.0), SLF4J API (MIT).
 * Not included; built on your computer only if you ask for voice:
-  - JMBE (GPL-3.0, https://github.com/DSheirer/jmbe). TrunkDeck downloads its source code and compiles it on your
+  - JMBE, written by Dennis Sheirer (GPL-3.0, https://github.com/DSheirer/jmbe). TrunkDeck downloads its source code and compiles it on your
     computer, or uses a JMBE jar you choose. The IMBE and AMBE+2 vocoders it implements are subject to patents held by
     Digital Voice Systems, Inc.
 * Downloaded by the installer: Eclipse Temurin JDK (GPL-2.0 with the Classpath Exception).
