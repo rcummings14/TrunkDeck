@@ -319,7 +319,7 @@ The two models do not offer the same sample rates. TrunkDeck asks the receiver w
 1. Open **TrunkDeck**. The fictional **Example County - Site 001** system is selected (see *The example system* below) - add your own system on the **Systems** page first.
 2. Plug in your dongle(s) **before** pressing START, then press **START MONITORING**.
 3. **The first time only**, TrunkDeck needs the **JMBE voice codec**. On the *Engine* page, under *Voice codec*, click **Build from source…**.
-   It shows the patent notice, downloads the JMBE source code from GitHub and compiles it on your PC (about a minute; the
+   It shows the patent notice, downloads Dennis Sheirer's JMBE source code from GitHub and compiles it on your PC (about a minute; the
    Java runtime the installer downloaded includes the compiler). Already have a `jmbe-*.jar`? Use **Choose jar…** instead.
    Updating from 1.1.x? Your existing codec is found automatically.
 4. When the control channel is decoding, the **CONTROL CHANNEL** meter turns green (**LOCK, nn msg/s**), the status pill says **● LIVE**, and calls start to appear.
@@ -544,7 +544,7 @@ decoded that way.
   RadioReference shows the LCN next to each site frequency, and the import fills this in.
 * **Addressing** (Systems page): *Standard / networked*, *Extended addressing (EA)*, or either with *ESK*. RadioReference
   names the type. If calls show talkgroups that make no sense, try another one.
-* **ProVoice** is decoded with the same IMBE voice codec (JMBE) as P25, so nothing extra is needed. Analog calls use
+* **ProVoice** is decoded with the same IMBE voice codec (Dennis Sheirer's JMBE) as P25, so nothing extra is needed. Analog calls use
   the analog FM receiver.
 * **Encrypted ProVoice** (an encryption IV in the voice frames, standard or EA) is shown as an encrypted call and muted,
   the same as encrypted P25. It is not decrypted.
@@ -713,9 +713,9 @@ recordings folder; zip one or two). Say what you heard: choppy, clicks, beeps, r
 
 ### Voice audio (IMBE and AMBE+2 codecs — please read)
 P25 Phase 1 voice uses the **IMBE** vocoder and Phase 2 voice the **AMBE+2** (half-rate) vocoder; both are covered by patents
-held by DVSI. **TrunkDeck doesn't include a compiled vocoder.** It uses **JMBE**, an open-source codec library (GPLv3) that is created **on your own computer**:
+held by DVSI. **TrunkDeck doesn't include a compiled vocoder.** It uses **JMBE**, Dennis Sheirer's open-source codec library (GPLv3) that is created **on your own computer**:
 
-* **Build from source…** (Engine page → *Voice codec*): TrunkDeck shows the patent notice, downloads the JMBE source code from
+* **Build from source…** (Engine page → *Voice codec*): TrunkDeck shows the patent notice, downloads Dennis Sheirer's JMBE source code from
   <https://github.com/DSheirer/jmbe> and compiles it on your PC, using the Java compiler in the runtime the installer downloaded.
 * **Choose jar…**: pick a `jmbe-*.jar` you already have (for example one another P25 program created for you).
 
@@ -830,14 +830,14 @@ Your systems, talkgroups, radio names, streams, recordings and voice codec are k
   Source code and tests are in `source/`. Written from the published TIA-102 standards. Since 1.4.6 the error-correction and
   coding tables are built from the standards' own definitions (`source/src/p25monitor/p25/CodeTables.java`), and a test proves they
   are identical to the earlier tables. See `NOTICE.txt`.
-* **NXDN** and **Motorola Type II** decoders (1.7.5): TrunkDeck's own code. Protocol facts were read from sdrtrunk (NXDN),
+* **NXDN** and **Motorola Type II** decoders (1.7.5): TrunkDeck's own code. Protocol facts were read from Dennis Sheirer's SDRTrunk (NXDN),
   gr-smartnet and trunk-recorder (Type II); no code was copied. See `NOTICE.txt`.
 * **EDACS and ProVoice** decoder (1.7.5): the EDACS message decoding comes from DSD-FME (ISC licence); the receiver,
   error correction and ProVoice decoder are TrunkDeck's own, written from protocol facts in DSD-FME, DSD and mbelib.
-  ProVoice voice is played by JMBE. See `NOTICE.txt`. Thanks to lwvmobile (DSD-FME's author) and
+  ProVoice voice is played by Dennis Sheirer's JMBE. See `NOTICE.txt`. Thanks to lwvmobile (DSD-FME's author) and
   to Ed for their help with EDACS: Ed tested it on a real system and sent recordings, and DSD-FME's author helped with
   the EDACS messages and sent a recording of a Phase 2 TDMA control channel.
-* **JMBE** voice codec (GPLv3, <https://github.com/DSheirer/jmbe>): only built on your machine on request (see *Voice audio*). It's never included in this zip.
+* **JMBE** voice codec, written by Dennis Sheirer (GPLv3, <https://github.com/DSheirer/jmbe>): only built on your machine on request (see *Voice audio*). It's never included in this zip.
   The IMBE and AMBE+2 vocoders it implements are subject to patents held by Digital Voice Systems, Inc.
 * **Eclipse Temurin JDK 25** (GPLv2 with the Classpath Exception, <https://adoptium.net>): downloaded by the installer, not in this zip. Licence files: `runtime/legal`.
 * **SoapySDR** and its SDRplay / HackRF / LimeSDR / USRP modules (Boost Software License / MIT / Apache 2.0 / GPL) and the **SDRplay API** (proprietary): **not included**; you install them yourself if you use those receivers (1.7.0). TrunkDeck only calls them.
