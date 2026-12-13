@@ -109,7 +109,19 @@ public final class CallMixer {
     /** Next n samples, or null if there is nothing to play right now. */
     public synchronized float[] pull(int n) {
         long now = clock.getAsLong();
+        endStale(now);
         return mode == Mode.QUEUE ? pullQueue(n, now) : pullMix(n, now);
+    }
+
+    /**
+     * A call that has sent no audio for this long is treated as over. The engine ends a live call after 20 s of
+     * silence; this only catches an orphan: audio that arrived after its call ended makes a new item that nothing
+     * ends, and the speaker's display stayed lit (MIX: not idle; QUEUE: samples waiting) until the engine stopped.
+     */
+    static final long STALE_MS = 25_000;
+
+    void endStale(long now) {
+        for (Item it : items.values()) if (!it.ended && now - it.lastPushAt > STALE_MS) it.ended = true;
     }
 
     float[] pullQueue(int n, long now) {

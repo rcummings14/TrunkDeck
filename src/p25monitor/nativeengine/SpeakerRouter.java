@@ -111,9 +111,12 @@ final class SpeakerRouter {
         long hf = holdFreq;
         if (hf > 0 && c.freq != hf) return false;   // analog Hold: another channel (still recorded)
         if (c.endAfterTx || (c.t != null && c.t.muted)) return false;   // muted while being followed (1.4.4)
+        // A decoder looks the call up under the engine lock and sends its audio after it: the call may have ended in
+        // between. Its audio must not reach the mix or the queue then: it made an item nothing ended, and the display stayed lit.
+        if (c.ended) return false;
         if (take(c)) { e.audio.play(c.id, a, n); return true; }
         NativeEngine.SpeakerMode m = mode;
-        if (m == NativeEngine.SpeakerMode.MIX) { mix.push(c.id, c.tg, a, n); return true; }
+        if (m == NativeEngine.SpeakerMode.MIX) { mix.push(c.id, c.tg, a, n); if (c.ended) mix.end(c.id); return true; }
         if (m == NativeEngine.SpeakerMode.QUEUE) {
             if (c.unitToUnit) return false;
             boolean silent = true;
@@ -122,6 +125,7 @@ final class SpeakerRouter {
             else c.spkSilent = 0;
             queued.put(c.id, c);
             queue.push(c.id, c.tg, a, n);
+            if (c.ended) queue.end(c.id);   // ended while this block was on its way: release() has already run
             return true;
         }
         return false;
