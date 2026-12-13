@@ -167,7 +167,7 @@ Also in this beta:
   * Protocol facts came from gr-smartnet and trunk-recorder; no code was copied (see [NOTICE.txt](NOTICE.txt)).
 * **EDACS and ProVoice** (new; EDACS **tested on a real system**, ProVoice voice not yet): a new system kind on the Systems page. TrunkDeck decodes the 9600 bit/s
   EDACS control channel (standard, networked, extended addressing, with or without ESK) and follows each call, on analog
-  FM or ProVoice digital voice as the grant says. ProVoice is played with the same IMBE codec (JMBE) as P25.
+  FM or ProVoice digital voice as the grant says. ProVoice is played with the same IMBE codec (Dennis Sheirer's JMBE) as P25.
   * Grants name a logical channel number, so the site's channels are listed as `LCN=MHz`
     (for example `851.0125, 1=851.0125, 2=851.2625`). Set up from RadioReference fills them in.
   * EDACS has been tested on a real system. ProVoice voice has only been tested against simulated signals; if you
@@ -322,7 +322,7 @@ SoapySDR in short (details: *Supported receivers* in [stage/README.md](stage/REA
    or add your system by hand - its control channel(s) in MHz (RadioReference lists them; use the ones marked
    *c*). Pick the **Kind** first: P25 trunked (the default), P25 conventional, DMR, NXDN, Motorola Type II, EDACS, Yaesu System Fusion or analog FM. The preloaded *Example County* presets are **fictional** placeholders; delete them if you like.
 2. **Talkgroups** page: import your talkgroup CSV (RadioReference export works as-is; `talkgroups_template.csv` is a template).
-3. **Engine** page → *Voice codec*: click **Build from source…** once to build the JMBE voice codec on your PC (see the
+3. **Engine** page → *Voice codec*: click **Build from source…** once to build Dennis Sheirer's JMBE voice codec on your PC (see the
    legal note below). Without it, calls are followed but silent.
 4. Plug in the receiver(s) and press **START MONITORING**.
 
@@ -371,7 +371,7 @@ Tests that need them are skipped when they are missing.
   much of the US, but some states and countries restrict scanners (for example in vehicles) or the use or rebroadcast of
   what you hear. You are responsible for how you use this software. TrunkDeck does not decrypt encrypted calls.
 * **Voice codec / patents:** TrunkDeck does **not** include a voice codec. On request it downloads the source of
-  [JMBE](https://github.com/DSheirer/jmbe) (GPL-3.0) and compiles it on your computer, or uses a JMBE jar you choose.
+  [JMBE](https://github.com/DSheirer/jmbe) by Dennis Sheirer (GPL-3.0) and compiles it on your computer, or uses a JMBE jar you choose.
   The IMBE and AMBE+2 vocoders it implements are subject to patents held by Digital Voice Systems, Inc.; check whether
   you need a licence where you live.
 * Broadcastify, OpenMHz, Rdio Scanner, RadioReference, Airspy, RTL-SDR, SDRplay, HackRF, LimeSDR, Ettus and USRP are names of their respective owners;
