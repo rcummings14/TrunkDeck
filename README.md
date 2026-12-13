@@ -115,7 +115,7 @@ SoapySDR in short (details: *Supported receivers* in [stage/README.md](stage/REA
    or add your system by hand - its control channel(s) in MHz (RadioReference lists them; use the ones marked
    *c*). The preloaded *Example County* presets are **fictional** placeholders; delete them if you like.
 2. **Talkgroups** page: import your talkgroup CSV (RadioReference export works as-is; `talkgroups_template.csv` is a template).
-3. **Engine** page → *Voice codec*: click **Build from source…** once to build the JMBE voice codec on your PC (see the
+3. **Engine** page → *Voice codec*: click **Build from source…** once to build Dennis Sheirer's JMBE voice codec on your PC (see the
    legal note below). Without it, calls are followed but silent.
 4. Plug in the receiver(s) and press **START MONITORING**.
 
@@ -164,7 +164,7 @@ Tests that need them are skipped when they are missing.
   much of the US, but some states and countries restrict scanners (for example in vehicles) or the use or rebroadcast of
   what you hear. You are responsible for how you use this software. TrunkDeck does not decrypt encrypted calls.
 * **Voice codec / patents:** TrunkDeck does **not** include a voice codec. On request it downloads the source of
-  [JMBE](https://github.com/DSheirer/jmbe) (GPL-3.0) and compiles it on your computer, or uses a JMBE jar you choose.
+  [JMBE](https://github.com/DSheirer/jmbe) by Dennis Sheirer (GPL-3.0) and compiles it on your computer, or uses a JMBE jar you choose.
   The IMBE and AMBE+2 vocoders it implements are subject to patents held by Digital Voice Systems, Inc.; check whether
   you need a licence where you live.
 * Broadcastify, OpenMHz, Rdio Scanner, RadioReference, Airspy, RTL-SDR, SDRplay, HackRF, LimeSDR, Ettus and USRP are names of their respective owners;
