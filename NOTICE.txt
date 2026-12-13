@@ -25,7 +25,7 @@ The full list, with licence texts, is in licenses/THIRD-PARTY.txt. In short:
   - java-lame (LGPL-3.0): source in source/third-party.
   - JTransforms and JLargeArrays (BSD-2-Clause), Apache Commons Math (Apache-2.0), SLF4J API (MIT).
 * Not included; built on your computer only if you ask for voice:
-  - JMBE (GPL-3.0, https://github.com/DSheirer/jmbe). TrunkDeck downloads its source code and compiles it on your
+  - JMBE, written by Dennis Sheirer (GPL-3.0, https://github.com/DSheirer/jmbe). TrunkDeck downloads its source code and compiles it on your
     computer, or uses a JMBE jar you choose. The IMBE and AMBE+2 vocoders it implements are subject to patents held by
     Digital Voice Systems, Inc.
 * Downloaded by the installer: Eclipse Temurin JDK (GPL-2.0 with the Classpath Exception).
