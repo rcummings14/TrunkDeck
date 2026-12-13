@@ -271,6 +271,13 @@ public class HelpPage extends JPanel {
                 "It rotates (trunkdeck.log, then trunkdeck.1.log and trunkdeck.2.log). Passwords, keys, home paths and IP addresses are not written. " +
                 "The on-screen engine log (Show engine log) is only the last 800 lines and is not saved.</li>" +
                 "<li><b>Profiles</b>: each open window is its own profile. Its systems, settings, and the dongle choices on the Engine page stay with that profile. Open TrunkDeck again to pick a profile or create one. A profile that is already open in another window cannot be opened again. Click the profile name at the top to rename this profile, save a copy for another window, or delete a saved copy. The usual profile stays. Recordings are kept. Each window still needs its own dongle.</li></ul>" +
+                "<h3 style='color:#00E5FF'>Credits &amp; licence</h3>" +
+                "TrunkDeck " + App.VERSION + ", Copyright (C) 2026 Ray Cummings. TrunkDeck is free software under the GNU General Public License v3.0 or later, "
+                + "and comes with <b>ABSOLUTELY NO WARRANTY</b>. You may share and change it under that licence (LICENSE and licenses\\GPL-3.0.txt next to the program).<br>"
+                + "<b>Dennis Sheirer</b>: the DMR and NXDN decoders, and the DSP and error-correction classes they use, are his <b>SDRTrunk</b> code "
+                + "(Copyright (C) 2014-2026 Dennis Sheirer, GPL-3.0-or-later, github.com/DSheirer/sdrtrunk), included as source with his copyright headers. "
+                + "Voice (P25 Phase 1 and 2, DMR, NXDN, Fusion DN, ProVoice) is played by his <b>JMBE</b> codec (GPL-3.0, github.com/DSheirer/jmbe), compiled on your PC. "
+                + "The full list of other code and libraries TrunkDeck uses, with their authors and licences, is in <b>NOTICE.txt</b> and <b>licenses\\THIRD-PARTY.txt</b> next to the program." +
                 "</body></html>";
     }
 }
