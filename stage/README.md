@@ -250,7 +250,7 @@ inside the window. If a site's control and voice channels all fit within about 8
 1. Open **TrunkDeck**. The fictional **Example County - Site 001** system is selected (see *The example system* below) - add your own system on the **Systems** page first.
 2. Plug in your dongle(s) **before** pressing START, then press **START MONITORING**.
 3. **The first time only**, TrunkDeck needs the **JMBE voice codec**. On the *Engine* page, under *Voice codec*, click **Build from source…**.
-   It shows the patent notice, downloads the JMBE source code from GitHub and compiles it on your PC (about a minute; the
+   It shows the patent notice, downloads Dennis Sheirer's JMBE source code from GitHub and compiles it on your PC (about a minute; the
    Java runtime the installer downloaded includes the compiler). Already have a `jmbe-*.jar`? Use **Choose jar…** instead.
    Updating from 1.1.x? Your existing codec is found automatically.
 4. When the control channel is decoding, the **CONTROL CHANNEL** meter turns green (**LOCK, nn msg/s**), the status pill says **● LIVE**, and calls start to appear.
@@ -556,9 +556,9 @@ recordings folder; zip one or two). Say what you heard: choppy, clicks, beeps, r
 
 ### Voice audio (IMBE and AMBE+2 codecs — please read)
 P25 Phase 1 voice uses the **IMBE** vocoder and Phase 2 voice the **AMBE+2** (half-rate) vocoder; both are covered by patents
-held by DVSI. **TrunkDeck doesn't include a compiled vocoder.** It uses **JMBE**, an open-source codec library (GPLv3) that is created **on your own computer**:
+held by DVSI. **TrunkDeck doesn't include a compiled vocoder.** It uses **JMBE**, Dennis Sheirer's open-source codec library (GPLv3) that is created **on your own computer**:
 
-* **Build from source…** (Engine page → *Voice codec*): TrunkDeck shows the patent notice, downloads the JMBE source code from
+* **Build from source…** (Engine page → *Voice codec*): TrunkDeck shows the patent notice, downloads Dennis Sheirer's JMBE source code from
   <https://github.com/DSheirer/jmbe> and compiles it on your PC, using the Java compiler in the runtime the installer downloaded.
 * **Choose jar…**: pick a `jmbe-*.jar` you already have (for example one another P25 program created for you).
 
@@ -675,7 +675,7 @@ and @kd8bxp for SDRplay testing, the auto-start idea and the Linux line-ending c
   Source code and tests are in `source/`. Written from the published TIA-102 standards. Since 1.4.6 the error-correction and
   coding tables are built from the standards' own definitions (`source/src/p25monitor/p25/CodeTables.java`), and a test proves they
   are identical to the earlier tables. See `NOTICE.txt`.
-* **JMBE** voice codec (GPLv3, <https://github.com/DSheirer/jmbe>): only built on your machine on request (see *Voice audio*). It's never included in this zip.
+* **JMBE** voice codec, written by Dennis Sheirer (GPLv3, <https://github.com/DSheirer/jmbe>): only built on your machine on request (see *Voice audio*). It's never included in this zip.
   The IMBE and AMBE+2 vocoders it implements are subject to patents held by Digital Voice Systems, Inc.
 * **Eclipse Temurin JDK 25** (GPLv2 with the Classpath Exception, <https://adoptium.net>): downloaded by the installer, not in this zip. Licence files: `runtime/legal`.
 * **SoapySDR** and its SDRplay / HackRF / LimeSDR / USRP modules (Boost Software License / MIT / Apache 2.0 / GPL) and the **SDRplay API** (proprietary): **not included**; you install them yourself if you use those receivers (1.7.0). TrunkDeck only calls them.
