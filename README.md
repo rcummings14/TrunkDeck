@@ -108,6 +108,7 @@ If TrunkDeck is useful to you, you can support it here: [https://paypal.me/Trunk
 * **Other radio systems** (new in 1.7.5; EDACS, Fusion DN voice and analog FM tested on real systems, the others **untested**): DMR (conventional, Tier III, Capacity Plus, Connect Plus, XPT),
   NXDN (conventional and Type-C trunking), Motorola Type II SmartNet / SmartZone (analog or P25 voice), Yaesu System
   Fusion, and analog FM channels with CTCSS, including Hold / Scan / Up / Down on the Monitor page. See [What's new](#whats-new-in-175).
+* **DMR and NXDN decoders** are Dennis Sheirer's [SDRTrunk](https://github.com/DSheirer/sdrtrunk) code (GPL-3.0-or-later), included as source under `src/io/github/dsheirer`. See [Contributors & credits](#contributors--credits).
 * **Big scanner display** with colour themes (Full color, SDS-style, amber, ... or your own colours, including the bars
   and the display border), glow, scan lines, backlight on calls, SCANNING ticker.
 * **Control-channel signal meter** (1.7.2): the scanner display shows a signal meter on the control-channel row so you
@@ -259,6 +260,10 @@ Tests that need them are skipped when they are missing.
 ## Contributors & credits
 
 Built by Ray Cummings.
+
+**SDRTrunk**
+
+* **Dennis Sheirer**, author of [SDRTrunk](https://github.com/DSheirer/sdrtrunk) (GPL-3.0-or-later): TrunkDeck's DMR and NXDN decoders are his code, included as source under `src/io/github/dsheirer`. Each file keeps his copyright and licence header. See [NOTICE.txt](NOTICE.txt) and [src/io/github/dsheirer/README-TRUNKDECK.txt](src/io/github/dsheirer/README-TRUNKDECK.txt). The [JMBE](https://github.com/DSheirer/jmbe) voice codec is also his and is compiled on your computer.
 
 **Contributors**
 

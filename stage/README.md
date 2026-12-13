@@ -834,8 +834,8 @@ Your systems, talkgroups, radio names, streams, recordings and voice codec are k
   Source code and tests are in `source/`. Written from the published TIA-102 standards. Since 1.4.6 the error-correction and
   coding tables are built from the standards' own definitions (`source/src/p25monitor/p25/CodeTables.java`), and a test proves they
   are identical to the earlier tables. See `NOTICE.txt`.
-* **NXDN** and **Motorola Type II** decoders (1.7.5): TrunkDeck's own code. Protocol facts were read from sdrtrunk (NXDN),
-  gr-smartnet and trunk-recorder (Type II); no code was copied. See `NOTICE.txt`.
+* **DMR and NXDN** decoders (1.7.5): Dennis Sheirer's SDRTrunk (GPL-3.0-or-later, <https://github.com/DSheirer/sdrtrunk>). His DMR and NXDN decoding source is included under `source/src/io/github/dsheirer`, from commit b177fd77. Each file keeps his copyright and licence header. Changes are listed in `source/src/io/github/dsheirer/README-TRUNKDECK.txt`. See `NOTICE.txt`.
+* **Motorola Type II** decoder (1.7.5): TrunkDeck's own code. Protocol facts were read from gr-smartnet and trunk-recorder; no code was copied. See `NOTICE.txt`.
 * **EDACS and ProVoice** decoder (1.7.5): the EDACS message decoding comes from DSD-FME (ISC licence); the receiver,
   error correction and ProVoice decoder are TrunkDeck's own, written from protocol facts in DSD-FME, DSD and mbelib.
   ProVoice voice is played by JMBE. See `NOTICE.txt`. Thanks to lwvmobile (DSD-FME's author) and
