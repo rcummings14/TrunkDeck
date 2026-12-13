@@ -228,7 +228,7 @@ Also in this beta:
 * **Other radio systems** (new in 1.7.5; EDACS, Fusion DN voice and analog FM tested on real systems, the others **untested**): DMR (conventional, Tier III, Capacity Plus, Connect Plus, XPT),
   NXDN (conventional and Type-C trunking), Motorola Type II SmartNet / SmartZone (analog or P25 voice), Yaesu System
   Fusion, and analog FM channels with CTCSS, including Hold / Scan / Up / Down on the Monitor page. See [What's new](#whats-new-in-175).
-* **DMR and NXDN decoders** are Dennis Sheirer's [SDRTrunk](https://github.com/DSheirer/sdrtrunk) code (GPL-3.0-or-later), included as source under `src/io/github/dsheirer`. See [Contributors & credits](#contributors--credits).
+* **DMR and NXDN decoders** are Dennis Sheirer's [SDRTrunk](https://github.com/DSheirer/sdrtrunk) code (GPL-3.0-or-later), included as source under `src/io/github/dsheirer`, with the DSP and error-correction classes those decoders use. Digital voice is played by his [JMBE](https://github.com/DSheirer/jmbe) codec (P25 Phase 1 and Phase 2, DMR, NXDN, Fusion DN, and ProVoice), compiled on your computer. See [Contributors & credits](#contributors--credits).
 * **Big scanner display** with colour themes (Full color, SDS-style, amber, ... or your own colours, including the bars
   and the display border), glow, scan lines, backlight on calls, SCANNING ticker.
 * **Control-channel signal meter** (1.7.2): the scanner display shows a signal meter on the control-channel row so you
@@ -323,7 +323,7 @@ SoapySDR in short (details: *Supported receivers* in [stage/README.md](stage/REA
    or add your system by hand - its control channel(s) in MHz (RadioReference lists them; use the ones marked
    *c*). Pick the **Kind** first: P25 trunked (the default), P25 conventional, DMR, NXDN, Motorola Type II, EDACS, Yaesu System Fusion or analog FM. The preloaded *Example County* presets are **fictional** placeholders; delete them if you like.
 2. **Talkgroups** page: import your talkgroup CSV (RadioReference export works as-is; `talkgroups_template.csv` is a template).
-3. **Engine** page → *Voice codec*: click **Build from source…** once to build the JMBE voice codec on your PC (see the
+3. **Engine** page → *Voice codec*: click **Build from source…** once to build Dennis Sheirer's JMBE voice codec on your PC (see the
    legal note below). Without it, calls are followed but silent.
 4. Plug in the receiver(s) and press **START MONITORING**.
 
@@ -372,7 +372,8 @@ Tests that need them are skipped when they are missing.
   much of the US, but some states and countries restrict scanners (for example in vehicles) or the use or rebroadcast of
   what you hear. You are responsible for how you use this software. TrunkDeck does not decrypt encrypted calls.
 * **Voice codec / patents:** TrunkDeck does **not** include a voice codec. On request it downloads the source of
-  [JMBE](https://github.com/DSheirer/jmbe) (GPL-3.0) and compiles it on your computer, or uses a JMBE jar you choose.
+  [JMBE](https://github.com/DSheirer/jmbe) by Dennis Sheirer (GPL-3.0) and compiles it on your computer, or uses a JMBE jar you choose.
+  His codec plays P25 Phase 1, P25 Phase 2, DMR, NXDN, Fusion DN, and ProVoice.
   The IMBE and AMBE+2 vocoders it implements are subject to patents held by Digital Voice Systems, Inc.; check whether
   you need a licence where you live.
 * Broadcastify, OpenMHz, Rdio Scanner, RadioReference, Airspy, RTL-SDR, SDRplay, HackRF, LimeSDR, Ettus and USRP are names of their respective owners;
@@ -384,7 +385,7 @@ Built by Ray Cummings.
 
 **SDRTrunk**
 
-* **Dennis Sheirer**, author of [SDRTrunk](https://github.com/DSheirer/sdrtrunk) (GPL-3.0-or-later): TrunkDeck's DMR and NXDN decoders are his code, included as source under `src/io/github/dsheirer`. Each file keeps his copyright and licence header. See [NOTICE.txt](NOTICE.txt) and [src/io/github/dsheirer/README-TRUNKDECK.txt](src/io/github/dsheirer/README-TRUNKDECK.txt). The [JMBE](https://github.com/DSheirer/jmbe) voice codec is also his and is compiled on your computer.
+* **Dennis Sheirer** wrote the SDRTrunk and JMBE code TrunkDeck uses. [SDRTrunk](https://github.com/DSheirer/sdrtrunk) (GPL-3.0-or-later): the DMR and NXDN decoders, and the DSP, error-correction, and shared message classes they use, are his code, included as source under `src/io/github/dsheirer`. Each file keeps his copyright and licence header. See [NOTICE.txt](NOTICE.txt) and [src/io/github/dsheirer/README-TRUNKDECK.txt](src/io/github/dsheirer/README-TRUNKDECK.txt). The P25 AMBTC site-status field positions in `src/p25monitor/p25/Pdu.java` follow his classes. That file is TrunkDeck's own code. [JMBE](https://github.com/DSheirer/jmbe) (GPL-3.0), his voice codec, plays P25 Phase 1, P25 Phase 2, DMR, NXDN, Fusion DN, and ProVoice, and is compiled on your computer.
 
 **Contributors**
 

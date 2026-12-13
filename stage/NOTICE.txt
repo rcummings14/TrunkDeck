@@ -14,8 +14,11 @@ The error-correction and coding tables are built from these definitions when the
 (source/src/p25monitor/p25/CodeTables.java). Each table names the standard section it comes from, and
 source/test/p25monitor/p25/CodeTablesTests.java checks them against the values printed in the standards.
 
+The AMBTC site-status field positions in source/src/p25monitor/p25/Pdu.java follow Dennis Sheirer's SDRTrunk classes
+(AMBTCNetworkStatusBroadcast, AMBTCRFSSStatusBroadcast, and AMBTCAdjacentStatusBroadcast). That file is TrunkDeck's own code.
+
 The analog FM receiver (source/src/p25monitor/analog) is TrunkDeck's own code. Its CTCSS tone list is the standard
-EIA/TIA set. The general approach (Goertzel tone measurement on 8 kHz audio) was compared with sdrtrunk's
+EIA/TIA set. The general approach (Goertzel tone measurement on 8 kHz audio) was compared with Dennis Sheirer's SDRTrunk
 NBFM decoder; no code was copied.
 
 The Motorola Type II (SmartNet / SmartZone) decoder (source/src/p25monitor/motorola) is TrunkDeck's own code, written
@@ -38,7 +41,7 @@ DSD and mbelib by the DSD and mbelib authors (ISC licence, https://github.com/sz
 https://github.com/szechyjs/mbelib) for the ProVoice frame (sync patterns, bit layout and interleave schedule, the
 code words of the 7100 x 4400 IMBE channel coding and their check rows, the scrambling sequence, and the reordering of
 the voice parameters into P25 order). The BCH generator is computed from the code parameters, and the Golay and
-Hamming decoders are TrunkDeck's own. The voice itself is decoded by JMBE, as for P25.
+Hamming decoders are TrunkDeck's own. The voice itself is decoded by Dennis Sheirer's JMBE, as for P25.
 
 TrunkDeck's DMR and NXDN decoders are built on SDRTrunk's, by Dennis Sheirer (GPL-3.0-or-later,
 https://github.com/DSheirer/sdrtrunk), included as source code in source/src/io/github/dsheirer: the DMR and NXDN
@@ -55,7 +58,7 @@ and CRC, the data channel and its whitening sequence, and the voice channel layo
 YSFPayload.cpp, YSFConvolution.cpp, AMBEFEC.cpp, CRC.cpp). The mapping of DN voice onto the DMR AMBE+2 frame was
 checked against MMDVM_CM by Andy Uribe CA6JAU and others (GPL-2.0-or-later, https://github.com/juribeparada/MMDVM_CM).
 TrunkDeck may use this code because GPL-2.0-or-later allows it to be distributed under GPL-3.0. The receiver (the C4FM
-demodulator with a root raised cosine filter) and the call handling are TrunkDeck's own. The voice is decoded by JMBE,
+demodulator with a root raised cosine filter) and the call handling are TrunkDeck's own. The voice is decoded by Dennis Sheirer's JMBE,
 as for DMR (DN) and P25 (VW).
 
 Third-party software
@@ -72,7 +75,7 @@ The full list, with licence texts, is in licenses/THIRD-PARTY.txt. In short:
 * Bundled for Windows: the MIT-licensed SoapySDRPlay3 module. It uses your installed SoapySDR 0.8 library and SDRplay
   API 3.15+; neither of those is included. The module source and licence are in source/third-party and licenses.
 * Not included; built on your computer only if you ask for voice:
-  - JMBE (GPL-3.0, https://github.com/DSheirer/jmbe). TrunkDeck downloads its source code and compiles it on your
+  - JMBE, written by Dennis Sheirer (GPL-3.0, https://github.com/DSheirer/jmbe). TrunkDeck downloads its source code and compiles it on your
     computer, or uses a JMBE jar you choose. The IMBE and AMBE+2 vocoders it implements are subject to patents held by
     Digital Voice Systems, Inc.
 * Downloaded by the installer: Eclipse Temurin JDK (GPL-2.0 with the Classpath Exception).
