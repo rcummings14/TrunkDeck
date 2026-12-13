@@ -37,8 +37,8 @@ Eclipse Temurin JDK 25 (OpenJDK) - GNU GPL v2 with the Classpath Exception - htt
 
 Created on your computer (never in this zip)
 --------------------------------------------
-JMBE - GNU GPL v3 - https://github.com/DSheirer/jmbe
-  TrunkDeck downloads the JMBE source code from GitHub and compiles it locally the first time voice is needed
+JMBE, written by Dennis Sheirer - GNU GPL v3 - https://github.com/DSheirer/jmbe
+  TrunkDeck downloads Dennis Sheirer's JMBE source code from GitHub and compiles it locally the first time voice is needed
   (or use "Choose jar..." to point at a JMBE jar you already have). Licence: GPL-3.0.txt
   The IMBE (Phase 1) and AMBE+2 (Phase 2) vocoders it implements are subject to patents held by Digital Voice
   Systems, Inc. TrunkDeck contains no vocoder code.
