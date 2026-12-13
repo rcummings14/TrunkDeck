@@ -15,7 +15,7 @@ The error-correction and coding tables are built from these definitions when the
 source/test/p25monitor/p25/CodeTablesTests.java checks them against the values printed in the standards.
 
 The analog FM receiver (source/src/p25monitor/analog) is TrunkDeck's own code. Its CTCSS tone list is the standard
-EIA/TIA set. The general approach (Goertzel tone measurement on 8 kHz audio) was compared with sdrtrunk's
+EIA/TIA set. The general approach (Goertzel tone measurement on 8 kHz audio) was compared with Dennis Sheirer's SDRTrunk
 NBFM decoder; no code was copied.
 
 The Motorola Type II (SmartNet / SmartZone) decoder (source/src/p25monitor/motorola) is TrunkDeck's own code, written
@@ -38,7 +38,7 @@ DSD and mbelib by the DSD and mbelib authors (ISC licence, https://github.com/sz
 https://github.com/szechyjs/mbelib) for the ProVoice frame (sync patterns, bit layout and interleave schedule, the
 code words of the 7100 x 4400 IMBE channel coding and their check rows, the scrambling sequence, and the reordering of
 the voice parameters into P25 order). The BCH generator is computed from the code parameters, and the Golay and
-Hamming decoders are TrunkDeck's own. The voice itself is decoded by JMBE, as for P25.
+Hamming decoders are TrunkDeck's own. The voice itself is decoded by Dennis Sheirer's JMBE, as for P25.
 
 TrunkDeck's DMR and NXDN decoders are built on SDRTrunk's, by Dennis Sheirer (GPL-3.0-or-later,
 https://github.com/DSheirer/sdrtrunk), included as source code in source/src/io/github/dsheirer: the DMR and NXDN
@@ -60,7 +60,7 @@ The full list, with licence texts, is in licenses/THIRD-PARTY.txt. In short:
   - java-lame (LGPL-3.0): source in source/third-party.
   - JTransforms and JLargeArrays (BSD-2-Clause), Apache Commons Math (Apache-2.0), SLF4J API (MIT).
 * Not included; built on your computer only if you ask for voice:
-  - JMBE (GPL-3.0, https://github.com/DSheirer/jmbe). TrunkDeck downloads its source code and compiles it on your
+  - JMBE, written by Dennis Sheirer (GPL-3.0, https://github.com/DSheirer/jmbe). TrunkDeck downloads its source code and compiles it on your
     computer, or uses a JMBE jar you choose. The IMBE and AMBE+2 vocoders it implements are subject to patents held by
     Digital Voice Systems, Inc.
 * Downloaded by the installer: Eclipse Temurin JDK (GPL-2.0 with the Classpath Exception).
