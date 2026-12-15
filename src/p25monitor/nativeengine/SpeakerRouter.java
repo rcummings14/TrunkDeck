@@ -59,6 +59,7 @@ final class SpeakerRouter {
         synchronized (lock) {
             NativeEngine.SpeakerMode m = mode;
             if (m == NativeEngine.SpeakerMode.MIX || m == NativeEngine.SpeakerMode.QUEUE) return false;
+            if (c.ended) return false;   // an ended call never becomes the speaker again (it would stay lit)
             ActiveCall s = speaker;
             if (m == NativeEngine.SpeakerMode.HOLD) {
                 if (c.tg != holdTg || c.unitToUnit) return false;
@@ -106,6 +107,18 @@ final class SpeakerRouter {
         if (!queue.has(c.id) && c != speaker) { queued.remove(c.id); logSkip(c.id, true); }
     }
 
+    /**
+     * PRIORITY / HOLD: a block of the speaker call to the sound card. The call can end between take() and here; release()
+     * has then already flushed and let go, so a block that is not a whole 20 ms frame would wait forever and keep the
+     * call "audible" (display lit until the next call). Ended meanwhile: flush it and let the speaker go, as release() does.
+     */
+    void toSpeaker(ActiveCall c, float[] a, int n) {
+        e.audio.play(c.id, a, n);
+        if (!c.ended) return;
+        e.audio.flushPartial(c.id);
+        synchronized (lock) { if (speaker == c) speaker = null; }
+    }
+
     /** One block of a call's audio for the speaker (or the speaker mix). Returns true if it was played/mixed. */
     boolean play(ActiveCall c, float[] a, int n) {
         long hf = holdFreq;
@@ -114,7 +127,7 @@ final class SpeakerRouter {
         // A decoder looks the call up under the engine lock and sends its audio after it: the call may have ended in
         // between. Its audio must not reach the mix or the queue then: it made an item nothing ended, and the display stayed lit.
         if (c.ended) return false;
-        if (take(c)) { e.audio.play(c.id, a, n); return true; }
+        if (take(c)) { toSpeaker(c, a, n); return true; }
         NativeEngine.SpeakerMode m = mode;
         if (m == NativeEngine.SpeakerMode.MIX) { mix.push(c.id, c.tg, a, n); if (c.ended) mix.end(c.id); return true; }
         if (m == NativeEngine.SpeakerMode.QUEUE) {
@@ -235,7 +248,8 @@ final class SpeakerRouter {
         }
         ActiveCall c = speaker != null ? speaker : last;
         if (c == null) return 0;
-        if (e.audio.audible(c.id)) return 2;
+        // an ended call's unfinished 20 ms frame is never played: it must not keep the light on
+        if (c.ended ? e.audio.audible(c.id, false) : e.audio.audible(c.id)) return 2;
         if (!c.ended && c.hang) return 1;
         return 0;
     }

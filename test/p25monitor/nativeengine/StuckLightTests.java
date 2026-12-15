@@ -11,6 +11,11 @@ import java.nio.file.*;
  * 1. a block for an ended call does not reach the mix or the queue (display goes dark)
  * 2. CallMixer ends an item that has had no audio for STALE_MS, in both modes, and plays out what it held
  * 3. a live call that keeps sending audio is not ended by that rule
+ * Priority and Hold (reported after an overnight run): the call ended between take() and the sound card. A block that
+ * was not a whole 20 ms frame stayed unqueued, kept the ended call "audible", and the light stayed on until a restart.
+ * 4. an ended call does not become the speaker again
+ * 5. a block that arrives after release() is flushed and the speaker let go (display dark once it has played)
+ * 6. an ended call's unfinished frame alone does not light the display
  */
 public final class StuckLightTests {
     static int pass, fail;
@@ -68,6 +73,37 @@ public final class StuckLightTests {
             }
             check(!x.items.get(9L).ended, mode + ": still open after 40 s of audio");
             check(played > 1980, mode + ": played throughout (" + played + " of 2000 blocks)");
+        }
+
+        for (NativeEngine.SpeakerMode m : new NativeEngine.SpeakerMode[]{NativeEngine.SpeakerMode.PRIORITY, NativeEngine.SpeakerMode.HOLD}) {
+            ActiveCall c = call(300 + m.ordinal());
+            ne.setSpeakerMode(m, c.tg);
+            AudioOut ao = new AudioOut(new AudioOut.Sink() { public void open(int r) {} public void write(byte[] b, int o, int l) {} public void close() {} });
+            ao.run = true;   // no playback thread: what is queued stays queued, so the checks see exactly what the light sees
+            ne.audio = ao;
+            ne.speaker.speaker = null; ne.speaker.last = null;
+
+            System.out.println("4. " + m + ": an ended call does not take the speaker");
+            ActiveCall gone = call(c.tg); gone.ended = true;
+            check(!ne.speaker.take(gone) && ne.speaker.speaker == null, m + ": take() refuses an ended call");
+
+            System.out.println("5. " + m + ": a block arriving after the call ended");
+            check(ne.speaker.take(c), m + ": the live call takes the speaker");
+            c.ended = true; ne.speaker.release(c);           // housekeeping ends it here, before the decoder's block arrives
+            ne.speaker.toSpeaker(c, tone, 100);               // 12.5 ms: not a whole frame
+            check(ne.speaker.speaker == null, m + ": the speaker is let go");
+            check(ao.partialLen == 0 && ao.q.size() == 1, m + ": the unfinished frame is queued to play out");
+            synchronized (ao.q) { ao.q.clear(); ao.qIds.clear(); }   // played
+            check(ne.speaker.displayState() == 0, m + ": display dark once it has played");
+
+            System.out.println("6. " + m + ": a leftover unfinished frame of an ended call");
+            ActiveCall d = call(c.tg);
+            check(ne.speaker.take(d), m + ": next call takes the speaker");
+            ao.play(d.id, tone, 100);
+            check(ne.speaker.displayState() == 2, m + ": lit while the live call has audio");
+            d.ended = true;   // ended without a flush (the old race)
+            check(ne.speaker.displayState() == 0, m + ": its unfinished frame does not keep the light on");
+            check(ao.audible(d.id), m + ": (the frame is still there, only the light ignores it)");
         }
 
         System.out.println(pass + " passed, " + fail + " failed");

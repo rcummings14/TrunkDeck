@@ -141,6 +141,13 @@ public final class AudioOut {
         }
     }
 
+    /** Queues call id's unfinished 20 ms frame, if it has one, and plays out what is queued (its call is over). */
+    public void flushPartial(long id) {
+        synchronized (q) {
+            if (partialLen > 0 && partialId == id) { q.add(java.util.Arrays.copyOf(partial, FRAME)); qIds.add(partialId); partial = new float[FRAME]; partialLen = 0; draining = true; dryAt = 0; }
+        }
+    }
+
     /** Drops all queued audio (switching to another call). The frame being played is faded out. */
     /** Drops one call's audio not yet played (the user muted it, 1.4.4); the frame being played fades out. */
     public void drop(long id) {
@@ -161,8 +168,11 @@ public final class AudioOut {
     }
 
     /** True while audio of call id is still queued, in the jitter buffer, or in the sound device's buffer. */
-    public boolean audible(long id) {
-        synchronized (q) { if (qIds.contains(id) || (partialLen > 0 && partialId == id) || (pending != null && pendingId == id)) return true; }
+    public boolean audible(long id) { return audible(id, true); }
+
+    /** As audible(id); withPartial false ignores a started 20 ms frame that has not been queued yet. */
+    public boolean audible(long id, boolean withPartial) {
+        synchronized (q) { if (qIds.contains(id) || (withPartial && partialLen > 0 && partialId == id) || (pending != null && pendingId == id)) return true; }
         Long u = audibleUntil.get(id);
         return u != null && System.nanoTime() < u;
     }
