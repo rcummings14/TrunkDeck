@@ -92,6 +92,8 @@ Also in this beta:
   audio was on its way to the speaker (seen after a night of monitoring). Both are fixed. As a safety net,
   the light now goes dark when no call audio has played for one second, even if TrunkDeck still counts a
   call as playing. Hang time still shows.
+* **Backlight strength.** A **Backlight** slider under Backlight on calls sets how strongly a call lights
+  the display, from 10% to 100%. Lower keeps the glass closer to its scanning colour. The LAN page follows it.
 * **Find systems near me.** On the Systems page, TrunkDeck steps one RTL-SDR across the public-safety bands,
   finds the control channels that stay on, and names each one (P25, Phase 2, DMR, NXDN, EDACS, Motorola Type II,
   or Yaesu Fusion). With a saved RadioReference account it looks them up. Monitoring pauses while it searches.

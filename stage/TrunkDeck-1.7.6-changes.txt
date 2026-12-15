@@ -31,6 +31,8 @@ With the speaker set to Priority or Hold, the call light could also stay on, som
 
 As a safety net, the call light now also needs call audio to be coming out of the speaker. If no call audio has played for one second, the light goes dark, even if TrunkDeck still counts a call as playing. Hang time still shows as before.
 
+A Backlight slider under Backlight on calls sets how strongly a call lights the display, from 10% to 100%. Lower keeps the glass closer to its scanning colour, for a softer light. The LAN page follows the same setting.
+
 P25 conventional systems have a Show talkgroups checkbox on the Systems page. It starts on, and a system saved before this build stays on, so those calls still show the talkgroup until you turn it off. Turn it off when several channels use the same talkgroup. Each call is then named from the text after the frequency, the TG column stays blank, and talkgroup mute, favorites, and only-my-list do not apply. A unit-to-unit call still shows the radio being called. Trunked systems are unchanged. Encrypted calls stay silent.
 
 The live call log leaves out a muted talkgroup and a locked-out frequency. The speaker, recordings, and uploads are unchanged. Daily history still records those calls when Save daily history is on. Encrypted, unlisted, and other calls stay in the live log.

@@ -57,6 +57,9 @@ public class MonitorPage extends JPanel {
     boolean trayUpdating;
     JTextArea trayNote;
     final JCheckBox backlight = new JCheckBox("Backlight on calls");
+    /** Backlight strength 10..100 % (1.7.6), saved as ui.backlightStrength. */
+    final JSlider backlightSlider = new JSlider(10, 100, 100);
+    final JLabel backlightLabel = new JLabel("100%");
     final JButton customize = new JButton("Colors\u2026");
     final JCheckBox tintApp = new JCheckBox("Tint the whole app in these colours");
     final JComboBox<Theme.Background> bgBox = new JComboBox<>(Theme.Background.values());
@@ -339,7 +342,7 @@ public class MonitorPage extends JPanel {
         setupDisplayControls();
         JPanel rows = new JPanel(new GridLayout(0, 1, 0, 6));
         rows.setOpaque(false);
-        rows.add(row); rows.add(row2); rows.add(row4); rows.add(rowBg); rows.add(rowLine); rows.add(row5); rows.add(tintApp);
+        rows.add(row); rows.add(row2); rows.add(row4); rows.add(rowBg); rows.add(rowLine); rows.add(row5); rows.add(backlightRow()); rows.add(tintApp);
         rows.add(actionRow(closeLabel, closeAction)); rows.add(actionRow(minimizeLabel, minimizeAction));
         setupTrayControls();
         JPanel rowsAndNote = new JPanel(new BorderLayout(0, 4));
@@ -735,6 +738,18 @@ public class MonitorPage extends JPanel {
             f.app.saveSettings();
             f.display.repaint();
         });
+        backlightSlider.setOpaque(false);
+        backlightSlider.setValue((int) Math.round(f.display.backlightStrength * 100));
+        backlightLabel.setText(backlightSlider.getValue() + "%");
+        backlightSlider.setToolTipText("How strongly a call lights the display: 100% is the full lit colour, lower stays closer to the scanning background");
+        backlightSlider.addChangeListener(e -> {
+            int v = backlightSlider.getValue();
+            backlightLabel.setText(v + "%");
+            f.display.backlightStrength = v / 100.0;
+            f.app.settings.setProperty("ui.backlightStrength", String.valueOf(v));
+            f.display.repaint();
+            if (!backlightSlider.getValueIsAdjusting()) f.app.saveSettings();
+        });
         reduceMotion.setSelected(f.display.reduceMotion);
         reduceMotion.setToolTipText("Show a still \"SCANNING ...\" instead of the scrolling text, and switch the backlight without fading");
         reduceMotion.addActionListener(e -> {
@@ -1101,6 +1116,23 @@ public class MonitorPage extends JPanel {
     }
 
     void reset() { live.rows.clear(); live.fireTableDataChanged(); hotModel.clear(); focus(null); }
+
+    /** Saved backlight strength in percent, 10..100 (100 when unset or unreadable). */
+    static int backlightPercent(java.util.Properties settings) {
+        try { return Math.max(10, Math.min(100, Integer.parseInt(settings.getProperty("ui.backlightStrength", "100").trim()))); }
+        catch (NumberFormatException e) { return 100; }
+    }
+
+    JPanel backlightRow() {
+        JPanel r = new JPanel(new BorderLayout(8, 0));
+        r.setOpaque(false);
+        r.add(new JLabel("Backlight"), BorderLayout.WEST);
+        r.add(backlightSlider, BorderLayout.CENTER);
+        backlightLabel.setFont(Theme.mono(Font.PLAIN, 11f));
+        backlightLabel.setPreferredSize(new Dimension(Layouts.s(38), backlightLabel.getPreferredSize().height));
+        r.add(backlightLabel, BorderLayout.EAST);
+        return r;
+    }
 
     void add(CallEvent e, Talkgroup listed, Talkgroup any) {
         if (!e.isVoiceCall() || e.ended) history(e);   // voice calls are saved when they end, with their length

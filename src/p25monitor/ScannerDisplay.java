@@ -75,6 +75,8 @@ public class ScannerDisplay extends JComponent {
     }
     /** Backlight on calls (1.4.5, default on): dark glass while scanning, lit by a call (fade in ~200 ms, out ~800 ms). */
     public volatile boolean backlight = true;
+    /** Backlight strength (1.7.6): 1 = the full lit background, lower stays closer to the scanning background. */
+    public volatile double backlightStrength = 1.0;
     public static final double FADE_IN_MS = 200, FADE_OUT_MS = 800;
     /** The scrolling SCANNING ... on the dark glass: this far from black towards the scan colour (dimmer than a call). */
     public static final double DIM_SCAN = 0.75;
@@ -319,7 +321,7 @@ public class ScannerDisplay extends JComponent {
                 : engineLive ? th.get(DisplayPalette.Field.SCAN) : th.idleText);
         double lt = backlight ? Math.round(light * 32) / 32.0 : -1;   // quantized: the glass cache holds a few fade steps
         Color darkBg = th.get(DisplayPalette.Field.DARK), litBg = th.get(DisplayPalette.Field.BACKGROUND);
-        Color glassBg = darkBg == null ? th.lcd : (lt < 0 ? darkBg : mix(darkBg, litBg == null ? darkBg : litBg, lt));
+        Color glassBg = darkBg == null ? th.lcd : (lt < 0 ? darkBg : mix(darkBg, litBg == null ? darkBg : litBg, lt * backlightStrength));
         g.drawImage(glass(w, h, pad, lcdW, lcdH, th, glow == null ? th.accent : glow, glassBg, lt, g.getTransform()), 0, 0, w, h, null);
         if (glow != null) {
             Stroke rimStroke = g.getStroke();

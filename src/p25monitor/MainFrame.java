@@ -83,6 +83,7 @@ public class MainFrame extends JFrame {
         display.setColors(dt, DisplayPalette.forSettings(dt, app.settings));
         display.reduceMotion = Boolean.parseBoolean(app.settings.getProperty("ui.reduceMotion", "false"));
         display.backlight = Boolean.parseBoolean(app.settings.getProperty("ui.backlight", "true"));
+        display.backlightStrength = MonitorPage.backlightPercent(app.settings) / 100.0;
         display.radioLabel = id -> app.current == null ? String.valueOf(id) : app.current.radioLabel(id);
         display.addMouseListener(new java.awt.event.MouseAdapter() {   // right-click the radio ID: Name this radio...
             public void mousePressed(java.awt.event.MouseEvent e) { pop(e); }

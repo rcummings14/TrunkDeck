@@ -487,7 +487,8 @@ final class LanCard {
         c.scan = hex(p.get(DisplayPalette.Field.SCAN));
         c.labels = hex(p.get(DisplayPalette.Field.LABELS));
         c.dark = hex(p.get(DisplayPalette.Field.DARK));
-        c.lit = hex(p.get(DisplayPalette.Field.BACKGROUND));
+        Color dark = p.get(DisplayPalette.Field.DARK), lit = p.get(DisplayPalette.Field.BACKGROUND);
+        c.lit = hex(dark != null && lit != null ? ScannerDisplay.mix(dark, lit, f.display.backlightStrength) : lit);
         c.idle = hex(p.idleText);
         c.label = hex(p.get(DisplayPalette.Field.LABELBAR_TEXT));
         c.accent = hex(p.accent);
