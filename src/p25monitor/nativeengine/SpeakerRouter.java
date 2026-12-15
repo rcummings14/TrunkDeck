@@ -241,15 +241,19 @@ final class SpeakerRouter {
 
     /** 2 = audio of the call on the speaker is being heard (queued, jitter buffer or sound-card buffer), 1 = hang time, 0 = idle. */
     int displayState() {
-        if (mode == NativeEngine.SpeakerMode.MIX) return !mix.idle() || e.audio.audible(-1) ? 2 : 0;
+        // Safety net: "playing" (2) also needs call audio at the sound card within the last second. Whatever state the
+        // call bookkeeping is left in, the light cannot stay on once the speaker has gone quiet. Hang time (1) is the
+        // engine's own state and ends with the call.
+        boolean flowing = e.audio.active();
+        if (mode == NativeEngine.SpeakerMode.MIX) return flowing && (!mix.idle() || e.audio.audible(-1)) ? 2 : 0;
         if (mode == NativeEngine.SpeakerMode.QUEUE) {
             ActiveCall q = speaker;
-            return q != null && (e.audio.audible(q.id) || queue.has(q.id)) || queue.queuedSamples() > 0 ? 2 : 0;
+            return flowing && (q != null && (e.audio.audible(q.id) || queue.has(q.id)) || queue.queuedSamples() > 0) ? 2 : 0;
         }
         ActiveCall c = speaker != null ? speaker : last;
         if (c == null) return 0;
         // an ended call's unfinished 20 ms frame is never played: it must not keep the light on
-        if (c.ended ? e.audio.audible(c.id, false) : e.audio.audible(c.id)) return 2;
+        if (flowing && (c.ended ? e.audio.audible(c.id, false) : e.audio.audible(c.id))) return 2;
         if (!c.ended && c.hang) return 1;
         return 0;
     }

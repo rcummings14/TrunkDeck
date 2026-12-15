@@ -29,6 +29,8 @@ With the speaker set to Mix or Queue, the call light could stay on until STOP. A
 
 With the speaker set to Priority or Hold, the call light could also stay on, sometimes after a night of monitoring, until the engine or tuner was restarted. A call could end at the moment its last bit of audio was on its way to the speaker. That piece was never played, and TrunkDeck kept counting the call as playing. That audio now plays out, an ended call no longer counts as playing because of it, and an ended call never takes the speaker again.
 
+As a safety net, the call light now also needs call audio to be coming out of the speaker. If no call audio has played for one second, the light goes dark, even if TrunkDeck still counts a call as playing. Hang time still shows as before.
+
 P25 conventional systems have a Show talkgroups checkbox on the Systems page. It starts on, and a system saved before this build stays on, so those calls still show the talkgroup until you turn it off. Turn it off when several channels use the same talkgroup. Each call is then named from the text after the frequency, the TG column stays blank, and talkgroup mute, favorites, and only-my-list do not apply. A unit-to-unit call still shows the radio being called. Trunked systems are unchanged. Encrypted calls stay silent.
 
 The live call log leaves out a muted talkgroup and a locked-out frequency. The speaker, recordings, and uploads are unchanged. Daily history still records those calls when Save daily history is on. Encrypted, unlisted, and other calls stay in the live log.

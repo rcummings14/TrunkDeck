@@ -89,7 +89,9 @@ Also in this beta:
   default device.
   Two cases could keep it on until a restart: in **Mix** or **Queue**, audio that reached the speaker
   just after its call ended; in **Priority** or **Hold**, a call that ended at the moment its last bit of
-  audio was on its way to the speaker (seen after a night of monitoring). Both are fixed.
+  audio was on its way to the speaker (seen after a night of monitoring). Both are fixed. As a safety net,
+  the light now goes dark when no call audio has played for one second, even if TrunkDeck still counts a
+  call as playing. Hang time still shows.
 * **Find systems near me.** On the Systems page, TrunkDeck steps one RTL-SDR across the public-safety bands,
   finds the control channels that stay on, and names each one (P25, Phase 2, DMR, NXDN, EDACS, Motorola Type II,
   or Yaesu Fusion). With a saved RadioReference account it looks them up. Monitoring pauses while it searches.

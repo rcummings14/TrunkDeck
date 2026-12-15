@@ -52,6 +52,13 @@ public final class AudioOut {
     int partialLen;
     // statistics
     public volatile long framesPlayed, underruns, droppedFrames, starts;
+    /**
+     * Call light safety net: System.nanoTime() of the last call audio handed to this output, or of the end of the last
+     * call audio written to the device (its buffer included). 0 = none yet. Silence between calls does not count.
+     */
+    volatile long lastActiveNanos;
+    /** No call audio for this long and the light goes dark, whatever the call bookkeeping says. */
+    public static final long LIGHT_IDLE_NANOS = 1_000_000_000L;
     long dryAt;   // when the queue last ran dry mid-stream (0 = not pending)
 
     public AudioOut() { this(null); }
@@ -107,6 +114,7 @@ public final class AudioOut {
     /** Queues decoded audio of call id (any length; split into 20 ms frames). Never blocks. */
     public void play(long id, float[] s, int n) {
         if (!run || s == null || n <= 0) return;
+        lastActiveNanos = System.nanoTime();
         n = Math.min(n, s.length);
         PcmTap tap = pcmTap;
         if (tap != null) {
@@ -177,6 +185,12 @@ public final class AudioOut {
         return u != null && System.nanoTime() < u;
     }
 
+    /** True if call audio reached this output, or was still coming out of the device, within the last second. */
+    public boolean active() {
+        long t = lastActiveNanos;
+        return t != 0 && System.nanoTime() - t < LIGHT_IDLE_NANOS;
+    }
+
     /** Call whose audio is being heard right now (0 = none / untagged). */
     public long audibleCall() { long id = lastWrittenId; return id != 0 && audible(id) ? id : 0; }
 
@@ -218,6 +232,7 @@ public final class AudioOut {
             }
             try {
                 sink.write(b, 0, b.length);
+                if (f != SILENCE) lastActiveNanos = System.nanoTime() + sink.latencyNanos();
                 if (fid >= 0) {   // this frame is heard from now until the device has played its buffer
                     lastWrittenId = fid;
                     audibleUntil.put(fid, System.nanoTime() + sink.latencyNanos() + 20_000_000L);

@@ -16,6 +16,9 @@ import java.nio.file.*;
  * 4. an ended call does not become the speaker again
  * 5. a block that arrives after release() is flushed and the speaker let go (display dark once it has played)
  * 6. an ended call's unfinished frame alone does not light the display
+ * Safety net: the light also needs call audio at the sound card within the last second.
+ * 7. each known stuck state, and bookkeeping left wrong in a way no fix covers, goes dark once the audio has stopped;
+ *    live audio keeps it lit, hang time still shows
  */
 public final class StuckLightTests {
     static int pass, fail;
@@ -104,6 +107,53 @@ public final class StuckLightTests {
             d.ended = true;   // ended without a flush (the old race)
             check(ne.speaker.displayState() == 0, m + ": its unfinished frame does not keep the light on");
             check(ao.audible(d.id), m + ": (the frame is still there, only the light ignores it)");
+        }
+
+        System.out.println("7. safety net: no call audio for " + AudioOut.LIGHT_IDLE_NANOS / 1_000_000 + " ms and the light goes dark");
+        {
+            AudioOut ao = new AudioOut(new AudioOut.Sink() { public void open(int r) {} public void write(byte[] b, int o, int l) {} public void close() {} });
+            ao.run = true;
+            ne.audio = ao;
+            Runnable quiet = () -> ao.lastActiveNanos = System.nanoTime() - AudioOut.LIGHT_IDLE_NANOS - 1;   // last audio over a second ago
+
+            ne.setSpeakerMode(NativeEngine.SpeakerMode.PRIORITY, -1);
+            ne.speaker.speaker = null; ne.speaker.last = null;
+            check(ne.speaker.displayState() == 0, "no audio ever: dark");
+            ActiveCall c = call(700);
+            check(ne.speaker.take(c), "PRIORITY: live call takes the speaker");
+            ao.play(c.id, tone, 100);
+            check(ne.speaker.displayState() == 2, "PRIORITY: lit while its audio arrives");
+            quiet.run();   // a live call whose unfinished frame never completes (bookkeeping says it is still playing)
+            check(ao.audible(c.id) && ne.speaker.displayState() == 0, "PRIORITY: unfinished frame of a live call, speaker quiet: dark");
+            ao.audibleUntil.put(c.id, System.nanoTime() + 600_000_000_000L);   // a device that claims ten minutes of buffer
+            check(ne.speaker.displayState() == 0, "PRIORITY: device reporting a huge buffer, speaker quiet: dark");
+            c.hang = true;
+            check(ne.speaker.displayState() == 1, "PRIORITY: hang time still shows");
+            c.hang = false;
+            ao.play(c.id, tone, 160);
+            check(ne.speaker.displayState() == 2, "PRIORITY: audio again: lit again at once");
+            synchronized (ao.q) { ao.q.clear(); ao.qIds.clear(); ao.partialLen = 0; }
+            ao.audibleUntil.clear();
+
+            ne.setSpeakerMode(NativeEngine.SpeakerMode.MIX, -1);
+            ActiveCall m = call(701);
+            ne.speaker.mix.push(m.id, m.tg, tone, 160);   // an item nothing ends (the Dec 13 bug)
+            ao.play(-1, tone, 160);
+            check(!ne.speaker.mix.idle() && ne.speaker.displayState() == 2, "MIX: lit while audio flows");
+            quiet.run();
+            check(!ne.speaker.mix.idle() && ne.speaker.displayState() == 0, "MIX: mixer never idle, speaker quiet: dark");
+            ne.speaker.mix.discard(m.id);
+            synchronized (ao.q) { ao.q.clear(); ao.qIds.clear(); ao.partialLen = 0; }
+
+            ne.setSpeakerMode(NativeEngine.SpeakerMode.QUEUE, -1);
+            ActiveCall q = call(702);
+            ne.speaker.queue.push(q.id, q.tg, tone, 160);   // samples that never play (the Dec 13 bug)
+            ao.play(-1, tone, 160);
+            check(ne.speaker.queue.queuedSamples() > 0 && ne.speaker.displayState() == 2, "QUEUE: lit while audio flows");
+            quiet.run();
+            check(ne.speaker.queue.queuedSamples() > 0 && ne.speaker.displayState() == 0, "QUEUE: samples stuck in the queue, speaker quiet: dark");
+            ne.speaker.queue.discard(q.id);
+            ne.setSpeakerMode(NativeEngine.SpeakerMode.PRIORITY, -1);
         }
 
         System.out.println(pass + " passed, " + fail + " failed");
