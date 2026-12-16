@@ -16,18 +16,26 @@ If TrunkDeck is useful to you, you can support it here: [https://paypal.me/Trunk
 
 ## What's new in 1.7.6 beta
 
+### Upgrading from 1.7.5
+
+1. Close TrunkDeck.
+2. Make a backup (recommended). Type `%APPDATA%` into the File Explorer address bar, then copy the `TrunkDeck` folder you see there to somewhere safe. It holds your systems, talkgroups and settings. On Linux, copy `~/.trunkdeck`.
+3. **Do not uninstall 1.7.5.** Unzip the 1.7.6 download, open its `windows` folder and double-click **Install.bat**. It replaces 1.7.5 and keeps your systems. On Linux, run `./install.sh` in the `linux` folder instead.
+4. Start TrunkDeck. The window title says **TrunkDeck — Main**, and your systems are in the **SYSTEM** box at the top. Pick one and press **START MONITORING**.
+5. No **Engine** page in the page list? Click **Advanced** next to the TrunkDeck name at the top. The Simple view hides the Engine page.
+
+**If your systems are not there**
+
+* **The title is not TrunkDeck — Main, or the SYSTEM box shows Example County.** This window opened a different profile. Close it, open TrunkDeck again and choose **Main**.
+* **Do not click New profile to get your systems back.** A new profile starts empty, with only the Example County demo.
+* **The title is TrunkDeck — Main but the SYSTEM box is empty.** Close TrunkDeck and open `%APPDATA%\TrunkDeck\systems` (Linux: `~/.trunkdeck/systems`). Each system is a folder with a `system.properties` file in it. If the folder is empty, copy your system folders back from your backup, then start TrunkDeck. If the folders are there and the box is still empty, please report it on [GitHub Issues](https://github.com/rcummings14/TrunkDeck/issues).
+* **You uninstalled 1.7.5 and said Yes to deleting your systems.** Close TrunkDeck and copy your backed-up `TrunkDeck` folder back to `%APPDATA%` (Linux: copy `.trunkdeck` back to your home folder).
+
+### What profiles are
+
+**Profiles** are what is new in this beta. A profile is one complete setup: its own systems, settings and dongles. Your existing setup is now the profile called **Main**. You can open more than one TrunkDeck window at a time, each with its own profile and its own dongle. For example, one window can listen to one system while another listens to a second system. Thanks to Tim for the idea. This is a beta. TrunkDeck 1.7.5 stays the regular release.
+
 A short video shows the first open, how to open systems already on this computer, and how to run more than one window: [TrunkDeck-how-profiles.mp4](https://github.com/rcummings14/TrunkDeck/releases/download/v1.7.6-beta/TrunkDeck-how-profiles.mp4) on the [1.7.6 beta release](https://github.com/rcummings14/TrunkDeck/releases/tag/v1.7.6-beta).
-
-**Profiles.** This beta is for keeping more than one setup and running them at the same time. Each window is
-its own profile: its own systems, its own settings, and its own dongles. As many windows as you open stay open together, and
-each one uses the sticks you gave it. Thanks to Tim for the idea. TrunkDeck 1.7.5 stays the regular release. Your existing settings stay
-the usual profile. Installing this beta does not erase your systems, talkgroups, settings, or recordings.
-
-The first time you open 1.7.6, TrunkDeck opens the usual profile when no other profile is saved. Until you rename it, the window title is TrunkDeck — Main. That folder already has your systems: `%APPDATA%\TrunkDeck` on Windows, and `~/.trunkdeck` on Linux. The **SYSTEM** box at the top lists them. Pick the one this window should listen to.
-
-If the title is not TrunkDeck — Main, or the **SYSTEM** box shows Example County, this window is a different profile. Close it. Open TrunkDeck again and choose **Main**. Do not click **New profile**. A new profile starts empty, and the first time it opens TrunkDeck adds Example County. It does not load the systems already on this computer. **Save a copy for another window** does copy this window's systems into the new profile.
-
-If the title is TrunkDeck — Main and the **SYSTEM** box is still empty, close TrunkDeck. Each system is a folder that contains `system.properties`, under `%APPDATA%\TrunkDeck\systems` on Windows or `~/.trunkdeck/systems` on Linux. Leave those folders there. Do not click **New profile**.
 
 One profile, when no other window has it open, opens on its own. Open TrunkDeck again, or open it when more
 than one profile is saved, and **Open a profile** asks which one this window should use. Each row shows the
@@ -46,7 +54,7 @@ buttons. A copy asks for a name, then the same dongle list. A checked dongle kee
 had. An unchecked dongle is Off. TrunkDeck says the copy was saved. Open TrunkDeck again and pick it.
 
 **Delete** removes a saved copy. On **Open a profile**, select the copy and press **Delete**. TrunkDeck
-asks first. That copy's systems and settings are removed. Recordings are kept. The usual profile stays.
+asks first. That copy's systems and settings are removed. Recordings are kept. The Main profile stays.
 A profile already open in another window stays until that window is closed. Deleting the copy this
 window has open closes this window. The other windows stay open.
 

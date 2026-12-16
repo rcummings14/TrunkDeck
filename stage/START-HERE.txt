@@ -1,6 +1,14 @@
 TRUNKDECK 1.7.6 - P25 Phase 1 and Phase 2 trunking monitor
 ==========================================================
 
+UPGRADING FROM 1.7.5? DO NOT UNINSTALL FIRST. Install over it and your systems stay.
+  1. Close TrunkDeck.
+  2. Recommended: make a backup. Type %APPDATA% into the File Explorer address bar and copy the
+     TrunkDeck folder there to somewhere safe (Linux: copy ~/.trunkdeck).
+  3. Install as below. The window title should say "TrunkDeck - Main" with your systems in the SYSTEM box.
+  4. No Engine page? Click Advanced next to the TrunkDeck name at the top.
+  Systems missing? See "Upgrading from 1.7.5" in TrunkDeck-1.7.6-changes.txt. Never click New profile to get them back.
+
 WINDOWS:  open the "windows" folder and double-click Install.bat
 LINUX:    open a terminal in the "linux" folder and run:  ./install.sh
 
