@@ -37,6 +37,8 @@ final class ActiveCall {
     // voice diagnostics
     long ldus, lostLdus, imbeFrames, imbeBad, imbeRepeat, imbeErrSum, lcMismatch, tdus, ptts = 1, syncBase, nidBadBase, nidOkBase;
     int mismatchRun, lastLcTg = -1;
+    /** P25 conventional: a transmission counted on its frequency before its talkgroup arrived (TG 0 until then). */
+    boolean tgHitPending;
     /** The two seven-character P25 FDMA alias parts, kept separately for odd/even conveyances. */
     String p25AliasOddA, p25AliasOddB, p25AliasEvenA, p25AliasEvenB;
     String p25AliasComplete;

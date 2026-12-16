@@ -72,6 +72,8 @@ Also in this beta:
   in this profile's logs folder and writes one CSV pair for the session, named from the time monitoring
   started. A session that runs past midnight stays in the start day's folder. Stopping leaves the last counts
   on screen. The files are not loaded back into the lists. Turning Save logs off does not delete the folders.
+  On a P25 conventional channel, a transmission picked up before its talkgroup came through was counted
+  as **TG 0**; it is now counted under its real talkgroup. Only one that never sends its talkgroup stays TG 0.
 * **Bit error rate on the Engine page.** Voice call diagnostics lists each frequency's hit count and bit
   error rate for this session, and an occasional Frequencies line is written in the engine log. That percent
   is not Bit errors/frame, and it is not in the hit CSVs.

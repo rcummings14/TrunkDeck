@@ -259,6 +259,7 @@ final class CallManager {
         synchronized (e) {
             if (c.ev == null || c.ended) return;
             c.ended = true;
+            e.voice.notePendingTalkgroup(c);   // a P25 conventional transmission that never sent its talkgroup
             long now = System.currentTimeMillis();
             e.callMap.values().remove(c);
             e.recentlyEnded.put(c.key(), now);

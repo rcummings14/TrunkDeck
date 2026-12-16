@@ -24,6 +24,7 @@ public final class ConventionalTests {
         muted();
         scan();
         names();
+        lateTalkgroup();
         System.out.println("ConventionalTests: " + pass + " passed, " + fail + " failed");
         System.exit(fail == 0 ? 0 : 1);
     }
@@ -375,6 +376,53 @@ public final class ConventionalTests {
         ne.voice.onConventional(851_012_500L, 0x2D5, none, lc(1, 0x4444, false), null);
         ActiveCall trunk = ne.callMap.get("C" + 851_012_500L);
         check(trunk != null && trunk.ev.talkgroup == 1 && "1".equals(trunk.ev.to), "a trunked system that hears conventional voice still shows the talkgroup");
+    }
+
+    static int hitOf(NativeEngine ne, int id) {
+        for (NativeEngine.TalkgroupHit h : ne.talkgroupHitCounts()) if (h.id() == id) return h.hits();
+        return 0;
+    }
+
+    /** Voice that starts on a frame without link control: the talkgroup hit goes to the talkgroup, not to TG 0. */
+    static void lateTalkgroup() throws Exception {
+        System.out.println("9. Talkgroup hits when the talkgroup arrives after the first voice");
+        var home = Files.createTempDirectory("td-conv-late");
+        System.setProperty("trunkdeck.profile", home.resolve("p").toString());
+        NativeEngine ne = new NativeEngine(new App(home), new NativeEngine.Listener() {
+            public void callStarted(CallEvent ev) {}
+            public void callUpdated(CallEvent ev) {}
+            public void messages(int count, String last) {}
+        });
+        RadioSystem s = new RadioSystem();
+        s.kind = RadioSystem.CONVENTIONAL;
+        s.channels = RadioSystem.parseChannelText("171.7375");
+        ne.sys = s;
+        ne.conventional = true;
+        byte[][] none = new byte[0][];
+        long f = 171_737_500L;
+        ne.voice.onConventional(f, 0x2D5, none, null, null);
+        ActiveCall c = ne.callMap.get("C" + f);
+        check(c != null && c.ev.talkgroup == 0 && hitOf(ne, 0) == 0 && c.tgHitPending, "first voice without link control: no TG 0 hit yet");
+        ne.voice.onConventional(f, 0x2D5, none, lc(711, 0x1111, false), null);
+        check(hitOf(ne, 711) == 1 && hitOf(ne, 0) == 0 && c != null && !c.tgHitPending, "the hit goes to TG 711 once its link control arrives");
+        ne.voice.onConventional(f, 0x2D5, none, lc(711, 0x1111, false), null);
+        check(hitOf(ne, 711) == 1, "more link control in the same transmission does not count again");
+        int freq = 0;
+        for (long[] r : ne.frequencyHitCounts()) if (r[0] == f) freq = (int) r[1];
+        check(freq == 1, "the frequency counted the transmission once (" + freq + ")");
+        if (c != null) { c.hang = true; ne.voice.onConventional(f, 0x2D5, none, null, null); }
+        check(hitOf(ne, 711) == 1 && c != null && c.tgHitPending, "a new key-up without link control waits too");
+        ne.voice.onConventional(f, 0x2D5, none, lc(751, 0x2222, false), null);
+        check(hitOf(ne, 751) == 1 && hitOf(ne, 711) == 1 && hitOf(ne, 0) == 0, "and is counted under the talkgroup it turns out to be");
+        if (c != null) ne.voice.onConventionalEnd(f);
+        long g = 171_275_000L;
+        ne.voice.onConventional(g, 0x2D5, none, null, null);
+        ActiveCall shortCall = ne.callMap.get("C" + g);
+        check(hitOf(ne, 0) == 0, "a short transmission without link control is not counted before it ends");
+        ne.voice.onConventionalEnd(g);
+        check(hitOf(ne, 0) == 1 && shortCall != null && !shortCall.tgHitPending, "one that ends without ever sending its talkgroup counts as TG 0, as the log shows it");
+        ne.voice.onConventional(f, 0x2D5, none, lc(715, 0x3333, false), null);
+        check(hitOf(ne, 715) == 1, "voice that starts with link control counts at once");
     }
 
     static P25Framer.LinkControl lc(int tg, int src, boolean enc) {

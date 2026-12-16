@@ -109,13 +109,27 @@ final class VoiceCallDecoder {
      * A frame rejected because the channel changed talkgroup is not counted. Muted and encrypted audio still is.
      * The talkgroup list counts the same transmissions. A conventional channel shown by name is counted under that name.
      */
-    void countTransmission(ActiveCall c, boolean firstOfCall) {
+    void countTransmission(ActiveCall c, boolean firstOfCall) { countTransmission(c, firstOfCall, false); }
+
+    /**
+     * tgLater: the talkgroup of this transmission is not known yet (P25 conventional voice that started on a frame
+     * without link control). The talkgroup hit waits for the link control, or for the end of the call.
+     */
+    void countTransmission(ActiveCall c, boolean firstOfCall, boolean tgLater) {
         if (c == null || c.freq <= 0) return;
         boolean resume = c.hang;
         if (resume) { c.hang = false; c.ptts++; }
         if (!resume && !firstOfCall) return;
         ChannelDecoder d = c.vd != null ? c.vd : e.decoderFor(c.freq);
         e.frequencies.noteHit(c.freq, d, System.currentTimeMillis());
+        if (tgLater) c.tgHitPending = true;
+        else noteTalkgroup(c);
+    }
+
+    /** The talkgroup hit a P25 conventional transmission was waiting on: its talkgroup is known, or the call ended without one. */
+    void notePendingTalkgroup(ActiveCall c) {
+        if (c == null || !c.tgHitPending) return;
+        c.tgHitPending = false;
         noteTalkgroup(c);
     }
 
@@ -195,11 +209,14 @@ final class VoiceCallDecoder {
                 if (idChanged || showTg) { publishP25Alias(c); e.listener.callUpdated(c.ev); e.logTalker(c); }
             }
             if (lc.encrypted()) markEncrypted(c, "LC");
+            notePendingTalkgroup(c);
             if (named) { if (c.encrypted) { c.eligible = false; c.unconfirmed.clear(); } }
             else if (e.conventional) applyListenPolicy(c);
         }
         if (ess != null) { c.alg = ess.algorithm(); if (ess.encrypted()) { markEncrypted(c, ess.algorithmName()); if (e.conventional) c.eligible = false; } }
-        countTransmission(c, c.voiceFrames == 0);
+        // P25 conventional voice can start on a frame without link control: the call shows talkgroup 0 until it arrives.
+        boolean tgLater = c.conventional && !c.type2 && (lc == null || !lc.isGroupVoice()) && !channelNamed();
+        countTransmission(c, c.voiceFrames == 0, tgLater);
         c.lastVoice = now;
         c.lastSeen = Math.max(c.lastSeen, now);
         c.voiceFrames++;
