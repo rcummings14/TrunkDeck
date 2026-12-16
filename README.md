@@ -82,6 +82,9 @@ Also in this beta:
   on screen. The files are not loaded back into the lists. Turning Save logs off does not delete the folders.
   On a P25 conventional channel, a transmission picked up before its talkgroup came through was counted
   as **TG 0**; it is now counted under its real talkgroup. Only one that never sends its talkgroup stays TG 0.
+* **Show talkgroups on DMR and NXDN.** The Show talkgroups checkbox on the Systems page, which P25 conventional
+  systems already had, is now on DMR and NXDN conventional systems too. Turn it off to name each group call from
+  the text after the frequency. A private call still shows the radio being called.
 * **Bit error rate on the Engine page.** Voice call diagnostics lists each frequency's hit count and bit
   error rate for this session, and an occasional Frequencies line is written in the engine log. That percent
   is not Bit errors/frame, and it is not in the hit CSVs.

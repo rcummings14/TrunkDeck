@@ -26,5 +26,12 @@ public class CallEvent {
         String l = event.toLowerCase();
         return l.contains("call") && !l.contains("data") && !l.contains("alert") && !l.contains("no tuner") && !l.contains("timeout");
     }
+    /**
+     * Show talkgroups is off on a P25, DMR or NXDN conventional system: the call is named by its channel and has no
+     * talkgroup. Analog FM is always named by its channel and is checked on its own.
+     */
+    public boolean namedByChannel() {
+        return talkgroup < 0 && ("APCO-25".equals(protocol) || "DMR".equals(protocol) || "NXDN".equals(protocol));
+    }
     public boolean isNoTuner() { return event.toLowerCase().contains("no tuner"); }
 }

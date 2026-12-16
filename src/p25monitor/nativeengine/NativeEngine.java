@@ -1835,7 +1835,7 @@ public final class NativeEngine {
             String name = c.ev.to == null ? "" : c.ev.to.trim();
             return name.isEmpty() ? "" : name;
         }
-        if (c.ev != null && "APCO-25".equals(c.ev.protocol) && c.ev.talkgroup < 0) {
+        if (c.ev != null && c.ev.namedByChannel()) {
             String name = c.ev.to == null ? "" : c.ev.to.trim();
             return name.isEmpty() ? "" : name;
         }

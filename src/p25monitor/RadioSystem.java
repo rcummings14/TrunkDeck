@@ -114,6 +114,8 @@ public class RadioSystem {
     @Override public String toString() { return name; }
 
     public boolean conventional() { return CONVENTIONAL.equalsIgnoreCase(kind); }
+    /** Kinds with the Show talkgroups switch: P25, DMR and NXDN conventional (DMR and NXDN from 1.7.6). */
+    public boolean talkgroupSwitch() { return conventional() || dmrConventional() || nxdnConventional(); }
     public boolean dmrConventional() { return DMR.equalsIgnoreCase(kind); }
     public boolean dmrTrunk() { return DMR_TRUNK.equalsIgnoreCase(kind); }
     /** Either DMR mode. Both are untested on a real radio. */
@@ -509,7 +511,7 @@ public class RadioSystem {
         p.setProperty("recordAll", String.valueOf(recordAll));
         p.setProperty("notes", notes);
         p.setProperty("decodeMeter", String.valueOf(decodeMeter));
-        if (conventional()) p.setProperty("showTalkgroups", String.valueOf(showTalkgroups));
+        if (talkgroupSwitch()) p.setProperty("showTalkgroups", String.valueOf(showTalkgroups));
         if (rrSid > 0) { p.setProperty("rr.sid", String.valueOf(rrSid)); p.setProperty("rr.sites", rrSites); p.setProperty("rr.updated", rrUpdated); p.setProperty("rr.seen", rrSeen); }
         try (Writer w = Files.newBufferedWriter(dir.resolve("system.properties"), StandardCharsets.UTF_8)) {
             p.store(w, "P25 Monitor system");

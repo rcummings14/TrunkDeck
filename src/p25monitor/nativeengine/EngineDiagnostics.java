@@ -163,7 +163,7 @@ final class EngineDiagnostics {
             if (c.ev != null && "Analog FM".equals(c.ev.protocol)) {
                 v.tg = -1;
                 if (v.alias.isEmpty() && c.ev.to != null) v.alias = c.ev.to;
-            } else if (c.ev != null && "APCO-25".equals(c.ev.protocol) && c.ev.talkgroup < 0) {
+            } else if (c.ev != null && c.ev.namedByChannel()) {
                 v.tg = -1;
                 if (c.ev.to != null) v.alias = c.ev.to;
             }

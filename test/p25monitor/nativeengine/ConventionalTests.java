@@ -25,6 +25,7 @@ public final class ConventionalTests {
         scan();
         names();
         lateTalkgroup();
+        dmrNxdnNames();
         System.out.println("ConventionalTests: " + pass + " passed, " + fail + " failed");
         System.exit(fail == 0 ? 0 : 1);
     }
@@ -423,6 +424,95 @@ public final class ConventionalTests {
         check(hitOf(ne, 0) == 1 && shortCall != null && !shortCall.tgHitPending, "one that ends without ever sending its talkgroup counts as TG 0, as the log shows it");
         ne.voice.onConventional(f, 0x2D5, none, lc(715, 0x3333, false), null);
         check(hitOf(ne, 715) == 1, "voice that starts with link control counts at once");
+    }
+
+    /** Show talkgroups on DMR and NXDN conventional (1.7.6), and DMR talkgroup hits for each key-up. */
+    static void dmrNxdnNames() throws Exception {
+        System.out.println("10. Show talkgroups on DMR and NXDN conventional");
+        var home = Files.createTempDirectory("td-conv-dmr");
+        System.setProperty("trunkdeck.profile", home.resolve("p").toString());
+        NativeEngine ne = new NativeEngine(new App(home), new NativeEngine.Listener() {
+            public void callStarted(CallEvent ev) {}
+            public void callUpdated(CallEvent ev) {}
+            public void messages(int count, String last) {}
+        });
+        RadioSystem s = new RadioSystem();
+        s.kind = RadioSystem.DMR;
+        s.channels = RadioSystem.parseChannelText("450.0000 Repeater A, 451.0000");
+        Talkgroup tg = new Talkgroup();
+        tg.decimal = 1;
+        tg.alphaTag = "TG ONE";
+        s.talkgroups.add(tg);
+        ne.sys = s;
+        ne.conventional = true;
+        ne.updateTalkgroups(s.talkgroups);
+        check(s.talkgroupSwitch(), "DMR conventional has the Show talkgroups switch");
+        byte[][] voice = new byte[1][9];
+        long a = 450_000_000L, b = 451_000_000L;
+
+        // Show talkgroups on (the default): unchanged, and each key-up counts under its talkgroup at once.
+        ne.voice.onDmr(a, 1, 1, 1, 0x11, true, voice);
+        ActiveCall on = ne.callMap.get("D" + a + "/1");
+        check(on != null && on.ev.talkgroup == 1 && "1".equals(on.ev.to) && on.t != null, "on: a DMR call shows its talkgroup");
+        check(hitOf(ne, 1) == 1, "on: the first DMR voice counts its talkgroup at once (" + hitOf(ne, 1) + ")");
+        if (on != null) { on.hang = true; ne.voice.onDmr(a, 1, 1, 1, 0x11, true, voice); }
+        check(hitOf(ne, 1) == 2 && on != null && !on.tgHitPending, "on: a DMR key-up after hang time counts again (" + hitOf(ne, 1) + ")");
+        ne.voice.onDmrEnd(a, 1);
+
+        // Show talkgroups off: group calls are named by the channel.
+        s.showTalkgroups = false;
+        ne.voice.onDmr(a, 1, 1, 1, 0x22, true, voice);
+        ne.voice.onDmr(b, 2, 1, 1, 0x33, true, voice);
+        ActiveCall na = ne.callMap.get("D" + a + "/1"), nb = ne.callMap.get("D" + b + "/2");
+        check(na != null && na.ev.talkgroup < 0 && "Repeater A".equals(na.ev.to) && na.t == null && na.tg == 1 && na.ev.namedByChannel(),
+                "off: a DMR group call is named by its channel (" + (na == null ? "missing" : na.ev.to) + ")");
+        String mhz = NativeEngine.mhz(b) + " MHz";
+        check(nb != null && nb.ev.talkgroup < 0 && mhz.equals(nb.ev.to), "off: a DMR channel with no name shows its frequency");
+        check(na != null && "Repeater A".equals(ne.followLabel(na)), "off: Hold follows the DMR channel name");
+        CallView view = null;
+        for (CallView v : ne.activeCalls()) if (v.src == 0x22) view = v;
+        check(view != null && view.tg < 0 && "Repeater A".equals(view.alias), "off: active calls show the DMR channel name and a blank talkgroup");
+        boolean named = false;
+        for (NativeEngine.TalkgroupHit h : ne.talkgroupHitCounts()) if (h.id() < 0 && "Repeater A".equals(h.label())) named = true;
+        check(named && hitOf(ne, 1) == 2, "off: the talkgroup hit goes to the channel name");
+        ne.voice.onDmrEnd(a, 1);
+        ne.voice.onDmr(a, 1, 1, 0, -1, true, voice);
+        ActiveCall late = ne.callMap.get("D" + a + "/1");
+        if (late != null) ne.voice.onDmr(a, 1, 1, 1, 0x44, true, new byte[0][]);
+        check(late != null && "Repeater A".equals(late.ev.to) && late.ev.talkgroup < 0 && late.tg == 1 && late.src == 0x44,
+                "off: link control that arrives after the voice keeps the channel name");
+        ne.voice.onDmrEnd(a, 1);
+        ne.voice.onDmr(a, 1, 1, 900, 0x55, false, voice);
+        ActiveCall priv = ne.callMap.get("D" + a + "/1");
+        check(priv != null && priv.ev.talkgroup == 900 && "900".equals(priv.ev.to), "off: a DMR private call still shows the radio being called");
+        ne.voice.onDmrEnd(a, 1);
+
+        // NXDN conventional
+        RadioSystem n = new RadioSystem();
+        n.kind = RadioSystem.NXDN;
+        n.channels = RadioSystem.parseChannelText("451.0125 Ops");
+        n.showTalkgroups = false;
+        ne.sys = n;
+        check(n.talkgroupSwitch(), "NXDN conventional has the Show talkgroups switch");
+        long x = 451_012_500L;
+        ne.voice.onNxdnVoice(x, voice);
+        ActiveCall nx = ne.callMap.get("N" + x);
+        check(nx != null && "Ops".equals(nx.ev.to) && nx.ev.talkgroup < 0 && nx.ev.namedByChannel(), "off: NXDN voice before its header is named by the channel");
+        n.showTalkgroups = true;
+        ne.voice.onNxdnEnd(x);
+        ne.voice.onNxdnVoice(x, voice);
+        ActiveCall nx2 = ne.callMap.get("N" + x);
+        check(nx2 != null && "".equals(nx2.ev.to) && nx2.ev.talkgroup == 0, "on: NXDN voice before its header waits for the talkgroup, as before");
+
+        // Saved and loaded with the system; trunked and analog kinds do not get the switch.
+        Path dir = Files.createTempDirectory("td-conv-dmr-save");
+        s.id = "dmr-conv";
+        s.save(dir);
+        check(!RadioSystem.load(dir).showTalkgroups && Files.readString(dir.resolve("system.properties")).contains("showTalkgroups=false"),
+                "Show talkgroups off is saved with a DMR conventional system");
+        RadioSystem t = new RadioSystem(); t.kind = RadioSystem.DMR_TRUNK;
+        RadioSystem fm = new RadioSystem(); fm.kind = RadioSystem.ANALOG;
+        check(!t.talkgroupSwitch() && !fm.talkgroupSwitch(), "DMR trunked and analog FM have no switch");
     }
 
     static P25Framer.LinkControl lc(int tg, int src, boolean enc) {

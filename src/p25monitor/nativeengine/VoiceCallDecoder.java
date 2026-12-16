@@ -215,7 +215,7 @@ final class VoiceCallDecoder {
         }
         if (ess != null) { c.alg = ess.algorithm(); if (ess.encrypted()) { markEncrypted(c, ess.algorithmName()); if (e.conventional) c.eligible = false; } }
         // P25 conventional voice can start on a frame without link control: the call shows talkgroup 0 until it arrives.
-        boolean tgLater = c.conventional && !c.type2 && (lc == null || !lc.isGroupVoice()) && !channelNamed();
+        boolean tgLater = c.conventional && c.ev != null && "APCO-25".equals(c.ev.protocol) && (lc == null || !lc.isGroupVoice()) && !channelNamed();
         countTransmission(c, c.voiceFrames == 0, tgLater);
         c.lastVoice = now;
         c.lastSeen = Math.max(c.lastSeen, now);
@@ -498,10 +498,17 @@ final class VoiceCallDecoder {
         return e.msgTotal == 0 && System.currentTimeMillis() - e.startedAt > 10000;
     }
 
-    /** P25 conventional with Show talkgroups off: the channel name is the call, like analog FM. */
+    /** P25, DMR or NXDN conventional with Show talkgroups off: the channel name is the call, like analog FM. */
     boolean channelNamed() {
         RadioSystem s = e.sys;
-        return s != null && s.conventional() && !s.showTalkgroups;
+        return s != null && s.talkgroupSwitch() && !s.showTalkgroups;
+    }
+
+    /** DMR / NXDN group call with Show talkgroups off: named by its channel, no talkgroup shown or matched. */
+    void nameByChannel(ActiveCall c, long f) {
+        c.t = null;
+        c.ev.to = channelLabel(f);
+        c.ev.talkgroup = -1;
     }
 
     /** The text after the frequency, or the frequency itself when that text is blank. */
@@ -571,6 +578,7 @@ final class VoiceCallDecoder {
                 ev.frequencyMHz = f / 1e6; ev.timeslot = "TS" + slot + (color >= 0 ? "  CC " + color : "");
                 ev.details = "DMR (untested) " + ev.timeslot;
                 c.ev = ev;
+                if (group && channelNamed()) nameByChannel(c, f);
                 e.callMap.put("D" + f + "/" + slot, c);
                 e.listener.callStarted(ev);
                 e.log("DMR (untested) " + who + " slot " + slot + " colour code " + color + " on " + NativeEngine.mhz(f) + " MHz");
@@ -578,6 +586,7 @@ final class VoiceCallDecoder {
                 c.tg = tg; c.lastLcTg = tg; c.src = src; c.t = e.tg(tg);
                 c.ev.to = String.valueOf(tg); c.ev.talkgroup = tg; c.ev.from = src > 0 ? String.valueOf(src) : ""; c.ev.radioId = src;
                 c.ev.event = group ? "Group Call" : "Private Call";
+                if (group && channelNamed()) nameByChannel(c, f);
                 e.listener.callUpdated(c.ev);
             }
         }
@@ -659,6 +668,7 @@ final class VoiceCallDecoder {
                 c.tg = tg; c.src = src; c.t = e.tg(tg);
                 c.ev.to = String.valueOf(tg); c.ev.talkgroup = tg; c.ev.from = src > 0 ? String.valueOf(src) : ""; c.ev.radioId = src;
                 c.ev.event = group ? "Group Call" : "Private Call";
+                if (group && channelNamed()) nameByChannel(c, f);
                 e.listener.callUpdated(c.ev);
             }
         }
@@ -684,6 +694,7 @@ final class VoiceCallDecoder {
         ev.frequencyMHz = f / 1e6;
         ev.details = "NXDN (untested)";
         c.ev = ev;
+        if (group && channelNamed()) nameByChannel(c, f);
         e.callMap.put("N" + f, c);
         e.listener.callStarted(ev);
         e.log("NXDN (untested) " + (group ? "TG " : "private call to ") + tg + " from " + src + " on " + NativeEngine.mhz(f) + " MHz");

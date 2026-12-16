@@ -253,7 +253,7 @@ public class ScannerDisplay extends JComponent {
             tag = "";
             favorite = false;
             muted = false;
-        } else if ("APCO-25".equals(e.protocol) && e.event != null && e.event.contains("Group Call") && e.talkgroup < 0) {
+        } else if (e.namedByChannel() && e.event != null && e.event.contains("Group Call")) {
             // Show talkgroups is off: the channel name is the big line. A unit-to-unit call is not a group call, so it still shows the radio.
             tgText = "";
             alpha = e.to == null ? "" : e.to;

@@ -428,7 +428,7 @@ public class SystemsPage extends JPanel {
                 : "";
         untestedNote.setText(note.isEmpty() ? " " : helpHtml(note + " If something doesn't work, please report it on GitHub Issues ("
                 + p25monitor.sdr.SoapyDriver.ISSUES_URL + ").", "#FFB300", 11));
-        if (kind == 1) { if (showTalkgroups.getParent() != checks) checks.add(showTalkgroups, 0); }
+        if (kind == 1 || kind == 2 || kind == 4) { if (showTalkgroups.getParent() != checks) checks.add(showTalkgroups, 0); }   // P25, DMR, NXDN conventional
         else checks.remove(showTalkgroups);
         revalidate();
         repaint();
@@ -609,7 +609,7 @@ public class SystemsPage extends JPanel {
         s.trafficChannels = (Integer) traffic.getValue();
         s.preferredTuner = tuner.getText().trim();
         s.ignoreDataCalls = ignoreData.isSelected(); s.recordAll = recordAll.isSelected(); s.decodeMeter = meter.isSelected();
-        s.showTalkgroups = kind == 1 && showTalkgroups.isSelected();
+        s.showTalkgroups = (kind == 1 || kind == 2 || kind == 4) && showTalkgroups.isSelected();
         s.notes = notes.getText().trim();
         return true;
     }
