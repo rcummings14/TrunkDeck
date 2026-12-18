@@ -90,8 +90,44 @@ public final class DmrTrunk {
         java.util.function.IntToLongFunction t = table;
         long listed = t == null ? 0 : t.applyAsLong(lpcn);
         if (listed > 0) return listed;
+        // a channel plan that the known channels (listed, or learned from the air) fit: base + number x step
+        java.util.Map<Integer, Long> known = new java.util.HashMap<>(this.listed);
+        known.putAll(lpcnHz);
+        long[] plan = planOf(known);
+        if (plan != null) {
+            long fromPlan = plan[0] + (long) lpcn * plan[1];
+            if (fromPlan > 25_000_000L && fromPlan < 1_300_000_000L) { planBase = plan[0]; planStep = plan[1]; planned++; return fromPlan; }
+        }
         guessed++;
         return baseHz + (long) lpcn * 12_500L;
+    }
+
+    /** The user's numbered channels (number -> downlink Hz), which the channel plan is worked out from. */
+    public volatile java.util.Map<Integer, Long> listed = java.util.Map.of();
+    /** Grants whose frequency was worked out from the channel plan of the known channels (see planOf). */
+    public volatile long planned;
+    /** The plan used last: base Hz and step Hz. */
+    public volatile long planBase, planStep;
+
+    /**
+     * The channel plan the known channels follow (TrunkDeck's own): {base Hz, step Hz} with frequency = base + number x
+     * step, for a step of 12.5, 6.25 or 25 kHz, when at least two known channels fit it exactly and more fit it than any
+     * other plan (12.5 kHz first on a tie). Null when no plan fits two channels. For example 321=454.0125 and
+     * 345=454.3125 fit 450.0000 MHz + number x 12.5 kHz, so channel 369 is 454.6125 MHz.
+     */
+    public static long[] planOf(java.util.Map<Integer, Long> known) {
+        long[] best = null;
+        int bestCount = 1;
+        for (long step : new long[]{12_500L, 6_250L, 25_000L}) {
+            java.util.Map<Long, Integer> count = new java.util.HashMap<>();
+            for (java.util.Map.Entry<Integer, Long> e : known.entrySet()) {
+                if (e.getKey() == null || e.getValue() == null || e.getKey() <= 0 || e.getValue() <= 0) continue;
+                count.merge(Math.round((e.getValue() - e.getKey() * step) / 100.0), 1, Integer::sum);   // bases within 100 Hz agree
+            }
+            for (java.util.Map.Entry<Long, Integer> c : count.entrySet())
+                if (c.getValue() > bestCount) { bestCount = c.getValue(); best = new long[]{c.getKey() * 100, step}; }
+        }
+        return best;
     }
 
     /** Tier III grants whose frequency had to be guessed (no absolute parameters, LPCN not listed). */

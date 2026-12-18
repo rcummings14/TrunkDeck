@@ -355,6 +355,18 @@ public final class DmrDecoderTests {
         DmrTrunk none = new DmrTrunk(DmrTrunk.Flavor.TIER3);
         none.tier3Hz(lpcn, base);
         check("an unlisted LPCN is counted as a guess (for the log hint)", none.guessed == 1);
+        // the channel plan of the listed channels (Texas Bigfoot, Livingston: 321=454.0125, 345=454.3125; grants name 369)
+        DmrTrunk planned = new DmrTrunk(DmrTrunk.Flavor.TIER3);
+        planned.listed = java.util.Map.of(321, 454_012_500L, 345, 454_312_500L);
+        long p369 = planned.tier3Hz(369, 454_312_500L);
+        check("an unlisted LPCN follows the listed channels' plan: 369 -> 454.6125 MHz (" + p369 + ")", p369 == 454_612_500L && planned.planned == 1 && planned.guessed == 0
+                && planned.planBase == 450_000_000L && planned.planStep == 12_500L);
+        check("a listed channel still wins over the plan", planned.tier3Hz(321, 0) == 454_012_500L);
+        check("one listed channel is not a plan (a guess)", DmrTrunk.planOf(java.util.Map.of(345, 454_312_500L)) == null);
+        long[] p625 = DmrTrunk.planOf(java.util.Map.of(10, 451_062_500L, 20, 451_125_000L, 30, 451_187_500L));
+        check("a 6.25 kHz plan is found too", p625 != null && p625[1] == 6_250L && p625[0] == 451_000_000L);
+        long[] most = DmrTrunk.planOf(java.util.Map.of(1, 450_012_500L, 2, 450_025_000L, 3, 450_037_500L, 9, 460_000_000L));
+        check("the plan most channels fit wins (one stray entry is ignored)", most != null && most[0] == 450_000_000L && most[1] == 12_500L);
     }
 
     /** AMBE+2 frame correction (Golay on C0) and concealment of frames that cannot be corrected. */

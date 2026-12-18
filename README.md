@@ -115,6 +115,13 @@ Also in this beta:
   shows the right radios and channel. Reported on the Saskatchewan PPSTN.
 * **Systems page.** On the Systems page, saving a new system, or a system you are not monitoring, no longer
   switches the form back to the system being monitored. The system you saved stays on screen.
+* **DMR Tier III channel numbers.** On DMR Tier III sites whose grants name a voice channel only by its number, a
+  channel missing from the channel list got a frequency guess that was usually wrong, so calls showed their
+  talkgroups but had no audio. TrunkDeck now works the missing channel out from the channels that are listed:
+  when two or more of them follow one numbering (a base frequency plus the channel number times 12.5, 6.25 or 25
+  kHz), the missing channel follows it too. A channel you list yourself still comes first, and the engine log
+  says when a channel was worked out this way. Big thanks to enforcer52, who tracked this down on a live Tier III
+  system, and whose testing and detailed reports have been behind much of TrunkDeck's DMR work.
 * **Find systems near me.** On the Systems page, TrunkDeck steps one RTL-SDR across the public-safety bands,
   finds the control channels that stay on, and names each one (P25, Phase 2, DMR, NXDN, EDACS, Motorola Type II,
   or Yaesu Fusion). With a saved RadioReference account it looks them up. Monitoring pauses while it searches.
