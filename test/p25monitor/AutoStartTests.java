@@ -25,6 +25,7 @@ public final class AutoStartTests {
         deleteClears(home);
         missingId(home);
         message();
+        folderFollowsName(home);
         System.out.println("AutoStartTests: " + pass + " passed, " + fail + " failed");
         System.exit(fail == 0 ? 0 : 1);
     }
@@ -109,5 +110,47 @@ public final class AutoStartTests {
                 "singular second");
         check(App.autoStartMessage("", 5).equals("Starting the system in 5 seconds"),
                 "blank name uses a fallback");
+    }
+
+    static void folderFollowsName(Path home) throws Exception {
+        System.out.println("7. a new system's folder takes the name it is saved under, and the settings follow it");
+        App app = fresh(home);
+        RadioSystem s = named(app, "New system");
+        Path oldDir = app.systemsDir().resolve(s.id);
+        check(s.id.startsWith("New_system") && Files.isDirectory(oldDir), "\"New system\" made its folder " + s.id);
+        app.setAutoStart(s);
+        app.settings.setProperty("lastSystem", s.id);
+        s.name = "Texas Bigfoot Livingston";
+        app.save(s);
+        check(s.id.equals("Texas_Bigfoot_Livingston"), "saved under its name: folder " + s.id);
+        check(Files.isRegularFile(app.systemsDir().resolve(s.id).resolve("system.properties")) || Files.isDirectory(app.systemsDir().resolve(s.id)), "the new folder holds the system");
+        check(!Files.exists(oldDir), "the New_system folder is gone");
+        check(s.id.equals(app.settings.getProperty(App.AUTO_START_KEY)), "auto-start follows the folder");
+        check(s.id.equals(app.settings.getProperty("lastSystem")), "last system follows the folder");
+        App again = fresh(home);
+        check(again.systems.stream().anyMatch(x -> x.id.equals("Texas_Bigfoot_Livingston") && x.name.equals("Texas Bigfoot Livingston")), "it loads again under its name");
+        check(again.systems.stream().noneMatch(x -> x.name.equals("New system")), "no leftover New system");
+        // renamed once more: it has its own folder now, which keeps its name
+        RadioSystem back = again.systems.stream().filter(x -> x.id.equals("Texas_Bigfoot_Livingston")).findFirst().orElseThrow();
+        back.name = "Bigfoot Livingston";
+        again.save(back);
+        check(back.id.equals("Texas_Bigfoot_Livingston"), "a system with its own folder keeps it when renamed: " + back.id);
+        // a second new system saved under a name already used gets its own folder; saving again changes nothing
+        RadioSystem t = named(again, "New system");
+        t.name = "Bigfoot Livingston";
+        again.save(t);
+        check(t.id.equals("Bigfoot_Livingston"), "second new system: folder " + t.id);
+        RadioSystem u = named(again, "New system");
+        u.name = "Bigfoot Livingston";
+        again.save(u);
+        check(u.id.equals("Bigfoot_Livingston_2"), "same name, own folder: " + u.id);
+        again.save(u);
+        check(u.id.equals("Bigfoot_Livingston_2"), "saving again keeps " + u.id);
+        // an existing system whose folder never matched its name keeps that folder
+        RadioSystem w = named(again, "Hand Made");
+        Path hand = again.systemsDir().resolve(w.id);
+        w.name = "Something Else";
+        again.save(w);
+        check(Files.isDirectory(hand) && w.id.equals(hand.getFileName().toString()), "an existing folder is not renamed: " + w.id);
     }
 }

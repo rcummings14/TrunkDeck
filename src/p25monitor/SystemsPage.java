@@ -95,7 +95,7 @@ public class SystemsPage extends JPanel {
         JButton preset = MainFrame.button("Add preset", Theme.Glyph.SYSTEMS, Theme.CYAN);
         JButton dup = MainFrame.button("Duplicate", Theme.Glyph.PLUS, Theme.DIM);
         JButton del = MainFrame.button("Delete", Theme.Glyph.TRASH, Theme.RED);
-        add.addActionListener(e -> { RadioSystem s = new RadioSystem(); s.name = "New system"; addSystem(s); });
+        add.addActionListener(e -> { RadioSystem s = new RadioSystem(); s.name = App.NEW_SYSTEM_NAME; addSystem(s); });
         preset.addActionListener(e -> addPreset());
         dup.addActionListener(e -> { if (editing != null) { RadioSystem c = copy(editing); c.name = editing.name + " (copy)"; addSystem(c); } });
         del.addActionListener(e -> deleteSystem());

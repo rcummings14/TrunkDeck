@@ -122,6 +122,10 @@ Also in this beta:
   kHz), the missing channel follows it too. A channel you list yourself still comes first, and the engine log
   says when a channel was worked out this way. Big thanks to enforcer52, who tracked this down on a live Tier III
   system, and whose testing and detailed reports have been behind much of TrunkDeck's DMR work.
+* **New system folder name.** When you made a system with New system and saved it under its own name, its folder in
+  the systems folder kept the name New_system. The folder now takes the system's name when the system is first saved
+  (with _2, _3 and so on if that name is already used), and the last-used and auto-start settings follow it. Folders
+  of existing systems keep their names. Reported by enforcer52.
 * **Find systems near me.** On the Systems page, TrunkDeck steps one RTL-SDR across the public-safety bands,
   finds the control channels that stay on, and names each one (P25, Phase 2, DMR, NXDN, EDACS, Motorola Type II,
   or Yaesu Fusion). With a saved RadioReference account it looks them up. Monitoring pauses while it searches.
