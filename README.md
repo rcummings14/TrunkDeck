@@ -5,7 +5,9 @@ channel, decodes the voice calls (Phase 1 and Phase 2) with its own built-in eng
 stream them to Broadcastify, OpenMHz or your own Rdio Scanner server - all from one window, no other radio software needed.
 Also EDACS, Yaesu System Fusion DN voice and analog FM (tested on real systems), and, new and **untested**: DMR, NXDN, Motorola Type II (SmartNet / SmartZone), ProVoice and Fusion VW voice.
 
-![TrunkDeck main window](docs/screenshots/monitor.png)
+![TrunkDeck 1.7.6 main window](docs/screenshots/monitor.png)
+
+*TrunkDeck 1.7.6 beta with a Custom orange-on-black display, the Pure black background and the app tinted to match (Display colors on the Monitor page).*
 
 ### [⬇ Download TrunkDeck (Windows & Linux)](https://github.com/rcummings14/TrunkDeck/releases/latest) &nbsp;·&nbsp; [▶ Watch the 7-minute tour](https://www.youtube.com/watch?v=iAd6VPXa0ZE)
 
