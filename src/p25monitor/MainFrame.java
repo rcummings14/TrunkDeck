@@ -582,7 +582,10 @@ public class MainFrame extends JFrame {
         for (RadioSystem s : app.systems) systemBox.addItem(s);
         if (app.current != null) systemBox.setSelectedItem(app.current);
         loadingBox = false;
+        RadioSystem shown = systemsPage.editing;
         applySystemToPages();
+        // The Systems page stays on the system being edited (a new one, or one saved that is not monitored), if it is still there.
+        if (shown != null && shown != app.current && app.systems.contains(shown)) systemsPage.select(shown);
     }
 
     void selectSystem(RadioSystem s) {
