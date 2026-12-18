@@ -246,6 +246,7 @@ public class App {
 
     public void save(RadioSystem s) throws IOException {
         if (s.id == null || s.id.isBlank()) s.id = uniqueId(RadioSystem.safeId(s.name));
+        else folderFollowsName(s);
         s.save(systemsDir().resolve(s.id));
         shareTalkgroupFile(s);   // the same list is stored in every matching site's folder, so a later load cannot drift
     }
@@ -289,6 +290,32 @@ public class App {
             if (Files.isRegularFile(p) && text.equals(Files.readString(p))) continue;
             TalkgroupCsv.writeAtomic(p, text);
         }
+    }
+
+    /** The name the New system button gives a system, and so the name of its folder until it is saved under its own. */
+    public static final String NEW_SYSTEM_NAME = "New system";
+
+    /**
+     * New system makes the system's folder at once, named after "New system" (New_system, New_system_2 ...). When the
+     * system is first saved under its own name, that folder is renamed to match (with _2, _3 ... if that name is
+     * taken), and the settings that name the folder (last system, auto-start) follow it. Only those placeholder
+     * folders move: an existing folder keeps its name whatever the system is called. Left as it is if Windows refuses
+     * the rename (a file in it open elsewhere): the system still saves into its old folder.
+     */
+    void folderFollowsName(RadioSystem s) {
+        String want = RadioSystem.safeId(s.name), old = s.id, placeholder = RadioSystem.safeId(NEW_SYSTEM_NAME);
+        if (!old.equals(placeholder) && !old.matches(java.util.regex.Pattern.quote(placeholder) + "_\\d+")) return;
+        if (old.equalsIgnoreCase(want) || old.matches(java.util.regex.Pattern.quote(want) + "_\\d+")) return;
+        Path from = systemsDir().resolve(old);
+        String id = uniqueId(want);
+        if (Files.isDirectory(from)) {
+            try { Files.move(from, systemsDir().resolve(id)); } catch (IOException | RuntimeException e) { return; }
+        }
+        s.id = id;
+        boolean changed = false;
+        for (String key : new String[]{"lastSystem", AUTO_START_KEY})
+            if (old.equals(settings.getProperty(key))) { settings.setProperty(key, id); changed = true; }
+        if (changed) saveSettings();
     }
 
     String uniqueId(String base) {

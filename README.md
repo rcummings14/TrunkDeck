@@ -107,6 +107,10 @@ If TrunkDeck is useful to you, you can support it here: [https://paypal.me/Trunk
 
 ## Features
 
+* **New system folder name** (December 18, 2026). When you made a system with New system and saved it under its own
+  name, its folder in the systems folder kept the name New_system. The folder now takes the system's name when the
+  system is first saved (with _2, _3 and so on if that name is already used), and the last-used and auto-start
+  settings follow it. Folders of existing systems keep their names. Reported by enforcer52.
 * **Native P25 engine** (written in Java from the TIA-102 standards): Phase 1 control channel (C4FM, and LSM/CQPSK for
   simulcast with automatic selection), Phase 2 TDMA control channels (as some Harris sites use), Phase 1 (IMBE) and
   Phase 2 TDMA (AMBE+2, both slots) voice, encryption and
