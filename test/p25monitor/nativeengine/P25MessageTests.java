@@ -36,7 +36,7 @@ public final class P25MessageTests {
     }
 
     // ------------------------------------------------------------------ builders
-    /** AMBTC group voice channel grant: one header block, one data block (Ch(T), Ch(R), group, CRC-32). */
+    /** AMBTC group voice channel grant: one header block, one data block (reserved, Ch(T), Ch(R), group, CRC-32). */
     static byte[][] groupGrant(int tg, int src, int chT, int chR, int so) {
         byte[] h = new byte[12];
         h[0] = (byte) (0x20 | Pdu.FMT_AMBTC);      // outbound, AMBTC
@@ -47,7 +47,7 @@ public final class P25MessageTests {
         h[7] = (byte) Tsbk.GRP_V_CH_GRANT;
         h[8] = (byte) so;
         byte[] d = new byte[12];
-        d[0] = (byte) (chT >> 8); d[1] = (byte) chT; d[2] = (byte) (chR >> 8); d[3] = (byte) chR; d[4] = (byte) (tg >> 8); d[5] = (byte) tg;
+        d[2] = (byte) (chT >> 8); d[3] = (byte) chT; d[4] = (byte) (chR >> 8); d[5] = (byte) chR; d[6] = (byte) (tg >> 8); d[7] = (byte) tg;
         Pdu.crc32Fill(d);
         return new byte[][]{h, d};
     }
@@ -98,6 +98,11 @@ public final class P25MessageTests {
         Pdu p = got.pdus.get(0);
         check(p.groupGrant() && p.group() == 4501 && p.source() == 1234567 && p.channelT() == 0x1010, "group grant fields (TG, source, channel)");
         check(Tsbk.emergency(p.serviceOptions()) && Tsbk.priority(p.serviceOptions()) == 4, "service options from the header");
+        // explicit grant on a VHF site (Saskatchewan PPSTN): voice on channel 48, the radios transmit on channel 846.
+        // The uplink channel is not a talkgroup, and the reserved octets are not channel 0.
+        Pdu x = new Pdu(groupGrant(5116, 2259964, 48, 846, 0)[0], groupGrant(5116, 2259964, 48, 846, 0)[1], NAC);
+        check(x.groupGrant() && x.group() == 5116 && x.channelT() == 48 && x.channelR() == 846 && x.source() == 2259964,
+                "explicit grant: TG " + x.group() + " CH " + x.channelT() + " uplink " + x.channelR());
         ChannelMap map = new ChannelMap();
         map.update(ChannelMap.Band.from(idenUp()));
         String text = p.describe(map);

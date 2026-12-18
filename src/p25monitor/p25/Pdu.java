@@ -49,16 +49,18 @@ public final class Pdu {
     int d16(int i) { return (data[i] & 0xff) << 8 | (data[i + 1] & 0xff); }
 
     // ----- AMBTC fields used by the engine (outbound, standard MFID)
-    /** Group voice channel grant (opcode 0x00): header LLID = source; octet 8 = service options; block: Ch(T), Ch(R), group. */
+    /** Group voice channel grant (opcode 0x00): header LLID = source; octet 8 = service options; block 0: reserved(16),
+     *  Ch(T), Ch(R), group (TIA-102.AABC). */
     public boolean groupGrant() { return ambtc() && standard() && opcode() == Tsbk.GRP_V_CH_GRANT && data.length >= 12; }
-    /** Unit-to-unit voice grant / grant update (0x04 / 0x06): header LLID = target; block: source SUID (WACN, system, unit), Ch(T), Ch(R). */
+    /** Unit-to-unit voice grant / grant update (0x04 / 0x06): header LLID = source; block 0: source SUID (WACN, system,
+     *  unit), target address, Ch(T); block 1: Ch(R), target SUID. */
     public boolean unitGrant() { return ambtc() && standard() && (opcode() == Tsbk.UU_V_CH_GRANT || opcode() == Tsbk.UU_V_CH_GRANT_UPDT) && data.length >= 24; }
     public int serviceOptions() { return h(8); }
-    public int channelT() { return groupGrant() ? d16(0) : unitGrant() ? (int) bits(56, 16) : 0; }
-    public int channelR() { return groupGrant() ? d16(2) : unitGrant() ? (int) bits(72, 16) : 0; }
-    public int group() { return groupGrant() ? d16(4) : 0; }
+    public int channelT() { return groupGrant() ? d16(2) : unitGrant() ? (int) bits(80, 16) : 0; }
+    public int channelR() { return groupGrant() ? d16(4) : unitGrant() ? (int) bits(96, 16) : 0; }
+    public int group() { return groupGrant() ? d16(6) : 0; }
     public int source() { return groupGrant() ? llid() : unitGrant() ? (int) bits(32, 24) : 0; }
-    public int target() { return unitGrant() ? llid() : 0; }
+    public int target() { return unitGrant() ? (int) bits(56, 24) : 0; }
 
     /*
      * Site status in AMBTC form (some sites, e.g. Motorola ASTRO 25 with Phase 2, send these and never the single-block

@@ -91,6 +91,12 @@ If TrunkDeck is useful to you, you can support it here: [https://paypal.me/Trunk
   the line, or press Auto, then Save & close. Monitoring pauses while it's open and starts again when it closes.
 * **Easier tone entry for analog channels:** `154.8225 206.5` and `154.8225: 206.5` are now read the same as
   `154.8225:206.5` (frequency, then its CTCSS tone).
+* **P25 explicit-channel sites** (December 18, 2026). On P25 sites that use explicit channels, where the radios
+  transmit on a separate uplink channel (common on VHF), the uplink channel number showed up as a talkgroup, for
+  example TG 717, 846, or 891 on the band's base frequency (138.00000 MHz), next to every real call. TrunkDeck also
+  tried to tune those calls, which could keep the tuner from real ones. The multi-block grant was read two bytes
+  early. Those calls are gone and the real calls are unchanged. A unit-to-unit call announced the same way now shows
+  the right radios and channel. Reported on the Saskatchewan PPSTN.
 
 ## Features
 

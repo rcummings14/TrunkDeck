@@ -35,6 +35,7 @@ DSD+ radio files
 Also in this package
 - A system can be set to start by itself when TrunkDeck opens. The Monitor page counts down for 10 seconds, and Cancel stops it. The home-network page can show that countdown but cannot change the choice.
 - The Engine page keeps a decoded-message log with the time, frequency, and message.
+- December 18, 2026: On P25 sites that use explicit channels, where the radios transmit on a separate uplink channel (common on VHF), the uplink channel number showed up as a talkgroup, for example TG 717, 846, or 891 on the band's base frequency (138.00000 MHz), next to every real call. TrunkDeck also tried to tune those calls, which could keep the tuner from real ones. The multi-block grant was read two bytes early. Those calls are gone and the real calls are unchanged. A unit-to-unit call announced the same way now shows the right radios and channel. Reported on the Saskatchewan PPSTN.
 
 What else is the same
 - The DMR decoder was already in the 1.7.4 download. It is still marked untested. Choose DMR conventional or DMR trunked on the Systems page, then set the colour code and timeslot. RadioReference still will not import a DMR system.
