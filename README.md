@@ -107,6 +107,14 @@ Also in this beta:
   call as playing. Hang time still shows.
 * **Backlight strength.** A **Backlight** slider under Backlight on calls sets how strongly a call lights
   the display, from 10% to 100%. Lower keeps the glass closer to its scanning colour. The LAN page follows it.
+* **P25 explicit-channel sites.** On P25 sites that use explicit channels, where the radios transmit on a
+  separate uplink channel (common on VHF), the uplink channel number showed up as a talkgroup, for example TG
+  717, 846, or 891 on the band's base frequency (138.00000 MHz), next to every real call. TrunkDeck also tried
+  to tune those calls, which could keep the tuner from real ones. The multi-block grant was read two bytes
+  early. Those calls are gone and the real calls are unchanged. A unit-to-unit call announced the same way now
+  shows the right radios and channel. Reported on the Saskatchewan PPSTN.
+* **Systems page.** On the Systems page, saving a new system, or a system you are not monitoring, no longer
+  switches the form back to the system being monitored. The system you saved stays on screen.
 * **Find systems near me.** On the Systems page, TrunkDeck steps one RTL-SDR across the public-safety bands,
   finds the control channels that stay on, and names each one (P25, Phase 2, DMR, NXDN, EDACS, Motorola Type II,
   or Yaesu Fusion). With a saved RadioReference account it looks them up. Monitoring pauses while it searches.
