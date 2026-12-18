@@ -842,6 +842,7 @@ Your systems, talkgroups, radio names, streams, recordings and voice codec are k
   ProVoice voice is played by Dennis Sheirer's JMBE. See `NOTICE.txt`. Thanks to lwvmobile (DSD-FME's author) and
   to Ed for their help with EDACS: Ed tested it on a real system and sent recordings, and DSD-FME's author helped with
   the EDACS messages and sent a recording of a Phase 2 TDMA control channel.
+* **DMR testing:** thanks to enforcer52 for testing TrunkDeck's DMR support on real systems, for the detailed reports and diagnostics behind many DMR fixes, and for tracking down the Tier III channel numbering fixed in December 2026.
 * **JMBE** voice codec, written by Dennis Sheirer (GPLv3, <https://github.com/DSheirer/jmbe>): plays P25 Phase 1, P25 Phase 2, DMR, NXDN, Fusion DN, and ProVoice. Only built on your machine on request (see *Voice audio*). It's never included in this zip.
   The IMBE and AMBE+2 vocoders it implements are subject to patents held by Digital Voice Systems, Inc.
 * **Eclipse Temurin JDK 25** (GPLv2 with the Classpath Exception, <https://adoptium.net>): downloaded by the installer, not in this zip. Licence files: `runtime/legal`.

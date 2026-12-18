@@ -923,15 +923,25 @@ public final class NativeEngine {
         if (sys != null && !sys.dmrTrunk()) for (double mhz : sys.frequencies()) chans.add(Math.round(mhz * 1e6));
         long base = sys == null || sys.frequencies().isEmpty() ? f : Math.round(sys.frequencies().get(0) * 1e6);
         p25monitor.dmr.DmrTrunk trunk = sys != null && sys.dmrTrunk() ? new p25monitor.dmr.DmrTrunk(p25monitor.dmr.DmrTrunk.flavor(sys.dmrFlavor)) : null;
-        if (trunk != null) { RadioSystem s0 = sys; trunk.table = n -> s0.nxdnChannelHz(n); }
+        if (trunk != null) {
+            RadioSystem s0 = sys; trunk.table = n -> s0.nxdnChannelHz(n);
+            java.util.Map<Integer, Long> listedHz = new java.util.HashMap<>();
+            for (java.util.Map.Entry<Integer, Double> e : s0.nxdnChannels.entrySet()) listedHz.put(e.getKey(), Math.round(e.getValue() * 1e6));
+            trunk.listed = listedHz;   // the channel plan of unlisted channels is worked out from these
+        }
         final long freq = f;
         p25monitor.dmr.DmrDecoder.Listener events = new p25monitor.dmr.DmrDecoder.Listener() {
             public void group(long hz, int sl, int color, int tg, int src, byte[][] ambe) { voice.onDmr(hz, sl, color, tg, src, true, ambe); d.lastFrameAt = System.currentTimeMillis(); }
             public void unit(long hz, int sl, int color, int target, int src) { voice.onDmr(hz, sl, color, target, src, false, new byte[0][]); d.lastFrameAt = System.currentTimeMillis(); }
             public void encrypted(long hz, int sl, int color) { voice.onDmrEncrypted(hz, sl, color); }
             public void end(long hz, int sl) { voice.onDmrEnd(hz, sl); }
-            long guessedLogged;
+            long guessedLogged, plannedLogged;
             public void grant(p25monitor.dmr.DmrTrunk.Grant g) {
+                if (trunk != null && trunk.planned > plannedLogged) {
+                    plannedLogged = trunk.planned;
+                    if (dmrGuessWarned.add(g.lcn)) log("DMR Tier III: channel " + g.lcn + " is not in the channel list; worked out as " + mhz(g.hz) + " MHz from the listed channels ("
+                            + mhz(trunk.planBase) + " MHz + channel x " + (trunk.planStep / 1000.0) + " kHz). If its calls stay silent, add it on the Systems page as " + g.lcn + "=<MHz>.");
+                }
                 if (trunk != null && trunk.guessed > guessedLogged) {
                     guessedLogged = trunk.guessed;
                     if (dmrGuessWarned.add(g.lcn)) log("DMR Tier III (untested): channel " + g.lcn + " is not in the channel list, so its frequency is a guess (" + mhz(g.hz)
