@@ -490,6 +490,7 @@ final class VoiceCallDecoder {
                 ev.to = known ? String.valueOf(tg) : ""; ev.talkgroup = c.tg; ev.from = src > 0 ? String.valueOf(src) : ""; ev.radioId = src;
                 ev.frequencyMHz = f / 1e6; ev.timeslot = "TS" + slot + (color >= 0 ? "  CC " + color : "");
                 ev.details = "DMR (untested) " + ev.timeslot;
+                ev.background = true;          // shown on the display once it is actually heard on the speaker
                 c.ev = ev;
                 e.callMap.put("D" + f + "/" + slot, c);
                 e.listener.callStarted(ev);
@@ -603,6 +604,7 @@ final class VoiceCallDecoder {
         ev.to = tg > 0 ? String.valueOf(tg) : ""; ev.talkgroup = tg; ev.from = src > 0 ? String.valueOf(src) : ""; ev.radioId = src;
         ev.frequencyMHz = f / 1e6;
         ev.details = "NXDN (untested)";
+        ev.background = true;          // shown on the display once it is actually heard on the speaker
         c.ev = ev;
         e.callMap.put("N" + f, c);
         e.listener.callStarted(ev);
@@ -654,6 +656,7 @@ final class VoiceCallDecoder {
         CallEvent ev = new CallEvent();
         ev.timestamp = e.ts.format(new Date()); ev.protocol = "Fusion"; ev.event = "Group Call";
         ev.radioId = -1; ev.frequencyMHz = f / 1e6;
+        ev.background = true;          // shown on the display once it is actually heard on the speaker
         c.ev = ev;
         fillYsf(c, y);
         e.callMap.put("Y" + f, c);
@@ -712,6 +715,7 @@ final class VoiceCallDecoder {
             // c.tg stays 0: that is the engine's "no digital ID", and a -1 there would print as a talkgroup.
             ev.to = name; ev.talkgroup = -1; ev.from = ""; ev.radioId = -1; ev.frequencyMHz = f / 1e6;
             ev.details = "ANALOG FM" + toneText(tone);
+            ev.background = true;          // shown on the display once it is actually heard on the speaker
             c.ev = ev;
             e.callMap.put("A" + f, c);
             e.listener.callStarted(ev);

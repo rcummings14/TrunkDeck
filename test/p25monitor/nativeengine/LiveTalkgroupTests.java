@@ -204,16 +204,22 @@ public final class LiveTalkgroupTests {
         short[] q = card.take();
         int heard = loud(q, 0, q.length);
         check(heard > va.length * 0.85 && heard < va.length * 1.15, "the speaker played TG 300 only (" + heard + " loud samples, TG 300 has " + va.length + ")");
-        ActiveCall cq = followed(302);
-        int[] at2 = {-1};
-        voice(cq, tone(900, 1.0, 3), true, 25, () -> {
-            check(ne.speaker.speaker == cq, "TG 302 playing from the queue");
-            find(302).muted = true; edited(); at2[0] = card.size();
-        });
-        Thread.sleep(500);
-        short[] q2 = card.take();
-        check(loud(q2, at2[0] + 480, Integer.MAX_VALUE) == 0, "muting the call being played (Queue mode) silences it at once");
-        ne.calls.closeTx(cq, "terminator");
+        for (int block : new int[]{20, 45}) {   // 0.4 s: out of the queue, not heard yet (pre-buffers); 0.9 s: being heard
+            find(302).muted = false; edited();
+            card.take();
+            ActiveCall cq = followed(302);
+            int[] at2 = {-1};
+            voice(cq, tone(900, 1.0, 3), true, block, () -> {
+                if (block == 45) check(ne.speaker.speaker == cq, "TG 302 playing from the queue");
+                else check(ne.speaker.speaker != cq && ne.audio.audible(cq.id), "TG 302 on its way to the sound card, not on the display yet");
+                find(302).muted = true; edited(); at2[0] = card.size();
+            });
+            Thread.sleep(500);
+            short[] q2 = card.take();
+            check(loud(q2, at2[0] + 480, Integer.MAX_VALUE) == 0, "muting the call " + (block == 45 ? "being played" : "about to be played") + " (Queue mode) silences it at once");
+            check(ne.speaker.speaker == null && ne.speaker.displayState() == 0, "... and it is not on the display");
+            ne.calls.closeTx(cq, "terminator");
+        }
         ne.setSpeakerMode(NativeEngine.SpeakerMode.PRIORITY, -1);
         find(301).muted = false; find(302).muted = false; edited();
 

@@ -31,6 +31,9 @@ public final class AudioOut {
     long partialId, pendingId, lastWrittenId;
     /** Per call: System.nanoTime() until which its last written frame is still being heard (device buffer included). */
     final java.util.concurrent.ConcurrentHashMap<Long, Long> audibleUntil = new java.util.concurrent.ConcurrentHashMap<>();
+    /** Calls written to the device, each with the System.nanoTime() its first frame is heard (guarded by itself). */
+    final ArrayDeque<long[]> toHear = new ArrayDeque<>();
+    long hearing;
     public volatile int prebufferMs = 300, maxQueueMs = 1500;
     volatile float volume = 0.8f;
     volatile boolean muted;
@@ -87,6 +90,7 @@ public final class AudioOut {
             s.open(RATE);
             sink = s;
         } catch (Throwable t) { error = "No audio output device: " + t.getMessage(); sink = null; return false; }
+        synchronized (toHear) { toHear.clear(); hearing = 0; }
         run = true;
         th = new Thread(this::loop, "audio-out");
         th.setDaemon(true);
@@ -170,6 +174,17 @@ public final class AudioOut {
     /** Call whose audio is being heard right now (0 = none / untagged). */
     public long audibleCall() { long id = lastWrittenId; return id != 0 && audible(id) ? id : 0; }
 
+    /** The last call whose audio has reached the listener, the device's own buffer included (0 = none yet). */
+    public long heardCall() {
+        synchronized (toHear) {
+            long now = System.nanoTime();
+            while (!toHear.isEmpty() && toHear.peek()[0] - now <= 0) hearing = toHear.poll()[1];
+            return hearing;
+        }
+    }
+
+    public boolean isOpen() { return run; }
+
     public int queuedMs() { synchronized (q) { return (q.size() + (pending != null ? 1 : 0)) * 20; } }
 
     void loop() {
@@ -209,8 +224,12 @@ public final class AudioOut {
             try {
                 sink.write(b, 0, b.length);
                 if (fid >= 0) {   // this frame is heard from now until the device has played its buffer
+                    long now0 = System.nanoTime(), latency = sink.latencyNanos();
+                    synchronized (toHear) {
+                        if (fid != (toHear.isEmpty() ? hearing : toHear.peekLast()[1])) toHear.add(new long[]{now0 + Math.max(0, latency - 20_000_000L), fid});
+                    }
                     lastWrittenId = fid;
-                    audibleUntil.put(fid, System.nanoTime() + sink.latencyNanos() + 20_000_000L);
+                    audibleUntil.put(fid, now0 + latency + 20_000_000L);
                     if (audibleUntil.size() > 64) { long now = System.nanoTime(); audibleUntil.values().removeIf(u -> now - u > 10_000_000_000L); }
                 }
             } catch (Throwable t) { error = "Audio device error: " + t.getMessage(); try { Thread.sleep(20); } catch (InterruptedException e) { break; } }

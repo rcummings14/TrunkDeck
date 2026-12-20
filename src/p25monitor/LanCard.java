@@ -340,7 +340,7 @@ final class LanCard {
         int lit = s.monitoring ? eng.displayState() : 0;
         CallView cur = null;
         if (s.monitoring) {
-            for (CallView c : eng.activeCalls()) if (c.onSpeaker) { cur = c; break; }
+            cur = eng.speakerCall();
             if (cur == null && lit != 0) for (CallView c : eng.activeCalls()) if (c.audible) { cur = c; break; }
         }
         if (cur != null) remember(cur, sys);

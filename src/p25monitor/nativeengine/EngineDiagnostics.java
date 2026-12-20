@@ -151,26 +151,33 @@ final class EngineDiagnostics {
         if (!Double.isNaN(db) && !Double.isInfinite(db)) { c.levelSum += db; c.levelN++; }
     }
 
+    /** The call on the speaker, also when it is over on the air and only its queued audio still plays; null = none. */
+    CallView speakerCall() { ActiveCall c = e.speaker.speaker; return c == null ? null : view(c, c, System.currentTimeMillis()); }
+
+    private CallView view(ActiveCall c, ActiveCall spk, long now) {
+        CallView v = new CallView();
+        v.id = c.id; v.tg = c.tg; v.src = Math.max(0, c.src); v.alias = c.alias(); v.mhz = c.freq / 1e6; v.durationMs = c.ended && c.ev != null ? c.ev.durationMs : now - c.start; v.tuner = c.tuner == null ? "-" : "T" + c.tuner.id;
+        if (c.ev != null && "Analog FM".equals(c.ev.protocol)) {
+            v.tg = -1;
+            if (v.alias.isEmpty() && c.ev.to != null) v.alias = c.ev.to;
+        }
+        v.onSpeaker = c == spk; v.audible = e.speaker.audible(c);
+        v.encrypted = c.encrypted; v.emergency = c.emergency; v.slot = c.phase2 && c.slot >= 0 ? c.slot + 1 : 0;
+        boolean live = c.vd != null || (c.conventional && c.voiceFrames > 0 && now - c.lastVoice < 1500);
+        v.recording = live && ((c.t != null && c.t.record) || e.calls.recordAll());
+        v.levelDb = levelOf(c);
+        if (c.imbeFrames > 0) v.bitsPerFrame = (double) c.imbeErrSum / c.imbeFrames;
+        v.state = c.waiting ? "WAITING FOR TUNER" : c.encrypted ? "ENCRYPTED" : v.audible ? "PLAYING" : c.hang ? "HANG" : live && now - c.lastVoice < 800 ? "VOICE" : live ? "LISTENING" : "-";
+        return v;
+    }
+
     List<CallView> activeCalls() {
         long now = System.currentTimeMillis();
         List<CallView> out = new ArrayList<>();
         ActiveCall spk = e.speaker.speaker;
         for (ActiveCall c : e.callMap.values()) {
             if (c.ended || !c.eligible) continue;
-            CallView v = new CallView();
-            v.id = c.id; v.tg = c.tg; v.src = Math.max(0, c.src); v.alias = c.alias(); v.mhz = c.freq / 1e6; v.durationMs = now - c.start; v.tuner = c.tuner == null ? "-" : "T" + c.tuner.id;
-            if (c.ev != null && "Analog FM".equals(c.ev.protocol)) {
-                v.tg = -1;
-                if (v.alias.isEmpty() && c.ev.to != null) v.alias = c.ev.to;
-            }
-            v.onSpeaker = c == spk; v.audible = e.speaker.audible(c);
-            v.encrypted = c.encrypted; v.emergency = c.emergency; v.slot = c.phase2 && c.slot >= 0 ? c.slot + 1 : 0;
-            boolean live = c.vd != null || (c.conventional && c.voiceFrames > 0 && now - c.lastVoice < 1500);
-            v.recording = live && ((c.t != null && c.t.record) || e.calls.recordAll());
-            v.levelDb = levelOf(c);
-            if (c.imbeFrames > 0) v.bitsPerFrame = (double) c.imbeErrSum / c.imbeFrames;
-            v.state = c.waiting ? "WAITING FOR TUNER" : c.encrypted ? "ENCRYPTED" : v.audible ? "PLAYING" : c.hang ? "HANG" : live && now - c.lastVoice < 800 ? "VOICE" : live ? "LISTENING" : "-";
-            out.add(v);
+            out.add(view(c, spk, now));
         }
         out.sort(Comparator.comparing((CallView v) -> !v.onSpeaker).thenComparing(v -> !v.audible).thenComparingDouble(v -> v.mhz));
         return out;

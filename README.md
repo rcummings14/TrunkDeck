@@ -106,13 +106,20 @@ If TrunkDeck is useful to you, you can support it here: [https://paypal.me/Trunk
   12.5, 6.25 or 25 kHz), the missing channel follows it too. A channel you list yourself still comes first, and
   the engine log says when a channel was worked out this way. Big thanks to enforcer52, who tracked this down on
   a live Tier III system, and whose testing and detailed reports have been behind much of TrunkDeck's DMR work.
-
-## Features
-
 * **New system folder name** (December 18, 2026). When you made a system with New system and saved it under its own
   name, its folder in the systems folder kept the name New_system. The folder now takes the system's name when the
   system is first saved (with _2, _3 and so on if that name is already used), and the last-used and auto-start
   settings follow it. Folders of existing systems keep their names. Reported by enforcer52.
+* **Queued calls on the display** (December 20, 2026). With the speaker in Queue mode, the display now names only the
+  call you are hearing. Before, a DMR, NXDN, Fusion or analog call that was still waiting its turn took over the
+  display at once, so the name of the last queued call showed while the first was still talking. The name now changes
+  when the next call is heard, in the full window, in Display only and on the home-network page. Reported by
+  enforcer52.
+* **Label bar in Display only** (December 20, 2026). With the Full color display, or your own label bar colour, the
+  bar was drawn across the top of the buttons. It now sits behind the field labels.
+
+## Features
+
 * **Native P25 engine** (written in Java from the TIA-102 standards): Phase 1 control channel (C4FM, and LSM/CQPSK for
   simulcast with automatic selection), Phase 2 TDMA control channels (as some Harris sites use), Phase 1 (IMBE) and
   Phase 2 TDMA (AMBE+2, both slots) voice, encryption and
