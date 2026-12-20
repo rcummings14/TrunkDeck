@@ -345,7 +345,7 @@ public class ScannerDisplay extends JComponent {
 
         // Buttons stay off the rim. Values sit a fixed gap above the buttons. The name fills the room above that.
         int buttonTop = embedTouch ? h - TOUCH_RIM - TOUCH_BTN_H : h - 22;
-        int by = buttonTop - (embedTouch ? VALUE_GAP : 8);
+        int by = valueBaseline(h);
         buttonTopLogical = embedTouch ? buttonTop : 0;
         // Label ink is 8px and is drawn 14px above the value baseline. The rule stays clear of that ink
         // and of the optional label-bar fill, which sits higher on the glass.
@@ -493,6 +493,9 @@ public class ScannerDisplay extends JComponent {
         if (y < 0) y = 0;
         for (Component c : getComponents()) c.setBounds(margin, y, Math.max(0, getWidth() - margin * 2), bh);
     }
+
+    /** Logical y of the field values' baseline: above the touch buttons, or near the bottom of the glass without them. */
+    int valueBaseline(int logicalH) { return embedTouch ? buttonRowTop(logicalH) - VALUE_GAP : logicalH - 30; }
 
     /** Logical y of the touch-button row. 0 when the buttons are not inside the panel. */
     int buttonRowTop(int logicalH) {
@@ -754,7 +757,7 @@ public class ScannerDisplay extends JComponent {
     /** The static layers (same drawing as 1.4.4, in the preset's colours), cached at the screen's pixel scale. */
     java.awt.image.BufferedImage glass(int w, int h, int pad, int lcdW, int lcdH, DisplayPalette th, Color accent, Color bg, double lt, java.awt.geom.AffineTransform tx) {
         double sx = Math.max(1, tx.getScaleX()), sy = Math.max(1, tx.getScaleY());
-        String key = w + "x" + h + "@" + sx + "," + sy + ":" + lcdW + ":" + System.identityHashCode(th) + ":" + accent.getRGB() + ":" + bg.getRGB() + ":" + Theme.LINE.getRGB() + ":" + active + ":" + lt;
+        String key = embedTouch + ":" + w + "x" + h + "@" + sx + "," + sy + ":" + lcdW + ":" + System.identityHashCode(th) + ":" + accent.getRGB() + ":" + bg.getRGB() + ":" + Theme.LINE.getRGB() + ":" + active + ":" + lt;
         if (glassImg != null && key.equals(glassKey)) return glassImg;
         java.awt.image.BufferedImage img = new java.awt.image.BufferedImage((int) Math.ceil(w * sx), (int) Math.ceil(h * sy), java.awt.image.BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = img.createGraphics();
@@ -780,7 +783,7 @@ public class ScannerDisplay extends JComponent {
         // soft-key style bars behind the top line and the field labels (Full color preset, or the user's own colours, 1.4.9)
         Color top = th.get(DisplayPalette.Field.TOPBAR), lab = th.get(DisplayPalette.Field.LABELBAR);
         if (top != null) { g.setColor(top); g.fill(new RoundRectangle2D.Double(pad + 8, pad + 8, lcdW - 16, 24, 10, 10)); }
-        if (lab != null) { g.setColor(lab); g.fill(new RoundRectangle2D.Double(pad + 8, pad + lcdH - 52, lcdW - 16, 14, 8, 8)); }
+        if (lab != null) { g.setColor(lab); g.fill(new RoundRectangle2D.Double(pad + 8, valueBaseline(h) - 26, lcdW - 16, 13, 8, 8)); }   // behind the labels, wherever the touch buttons put them
         g.dispose();
         glassImg = img; glassKey = key;
         return img;

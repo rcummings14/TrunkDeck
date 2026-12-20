@@ -39,7 +39,7 @@ public class DisplayBarsTests {
     }
     static int lcdW() { return W - PAD * 2; }
     static int topY() { return PAD + 11; }                       // inside the top bar, above the text
-    static int labY() { return PAD + (H - PAD * 2) - 18 - 28; }  // inside the label bar
+    static int labY() { return H - 30 - 19; }  // inside the label bar
     static int barX() { return PAD + lcdW() - 22; }              // right end of the bars (no text there in Simple view)
 
     public static void main(String[] a) throws Exception {
@@ -54,6 +54,16 @@ public class DisplayBarsTests {
             else
                 check(p.get(TOP) == null && p.get(LAB) == null && p.get(LABT).equals(t.labelText) && p.get(TOPT).equals(t.labelText),
                         t.label + ": no bars (as before), bar text = the preset's label colour");
+        }
+        // --- the label bar stays behind the labels, with the Display only buttons too (it was drawn across their top edge)
+        for (boolean touch : new boolean[]{false, true}) {
+            ScannerDisplay d = display(); d.embedTouch = touch; Color c = new Color(0x00A000);
+            d.setColors(DisplayTheme.SDS, DisplayPalette.of(DisplayTheme.SDS).with(LAB, c));
+            BufferedImage img = paint(d);
+            int by = d.valueBaseline(H), first = -1, last = -1;
+            for (int y = H / 2; y < H; y++) if (near(img.getRGB(barX(), y), c, 12)) { if (first < 0) first = y; last = y; }
+            check(first <= by - 22 && first > by - 30 && last >= by - 14 && last < by - 11, (touch ? "with" : "without") + " the buttons: label bar behind the labels, rows " + first + "-" + last + " (labels " + (by - 22) + "-" + (by - 14) + ")");
+            check(!touch || last < d.buttonRowTop(H) - 20, "... and clear of the buttons");
         }
         // --- dialog rows
         List<String> rows = new ArrayList<>(); for (DisplayPalette.Field f : DisplayPalette.Field.DIALOG) rows.add(f.label);

@@ -1784,6 +1784,8 @@ public final class NativeEngine {
     }
 
     /** All current calls for the Monitor view: the one on the speaker first. */
+    /** The call being heard from the speaker, also when it is already over on the air (Queue mode); null = none. */
+    public CallView speakerCall() { return diag.speakerCall(); }
     public List<CallView> activeCalls() { return diag.activeCalls(); }
 
     /**

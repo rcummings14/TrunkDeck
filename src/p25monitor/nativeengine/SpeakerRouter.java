@@ -104,7 +104,7 @@ final class SpeakerRouter {
         if (mode != NativeEngine.SpeakerMode.QUEUE) synchronized (lock) { if (speaker == c) { speaker = null; e.audio.endOfTransmission(); } }
         mix.end(c.id);
         queue.end(c.id);
-        if (!queue.has(c.id) && c != speaker) { queued.remove(c.id); logSkip(c.id, true); }
+        if (!queue.has(c.id) && c != speaker && !e.audio.audible(c.id)) { queued.remove(c.id); logSkip(c.id, true); }
     }
 
     /**
@@ -129,7 +129,11 @@ final class SpeakerRouter {
         if (c.ended) return false;
         if (take(c)) { toSpeaker(c, a, n); return true; }
         NativeEngine.SpeakerMode m = mode;
-        if (m == NativeEngine.SpeakerMode.MIX) { mix.push(c.id, c.tg, a, n); if (c.ended) mix.end(c.id); return true; }
+        if (m == NativeEngine.SpeakerMode.MIX) {
+            mix.push(c.id, c.tg, a, n); if (c.ended) mix.end(c.id);
+            if (c.ev != null && c.ev.background) { c.ev.background = false; e.listener.callFollowed(c.ev); }   // heard now: the newest call is the one shown
+            return true;
+        }
         if (m == NativeEngine.SpeakerMode.QUEUE) {
             if (c.unitToUnit) return false;
             boolean silent = true;
@@ -165,8 +169,9 @@ final class SpeakerRouter {
         pump = th;
     }
 
-    /** QUEUE: one 20 ms block from the queue to the sound card; shows the call on the display when its turn starts. */
+    /** QUEUE: one 20 ms block from the queue to the sound card; shows a call on the display when it is heard. */
     boolean pumpQueue(boolean was) {
+        showHeard();
         float[] b = queue.pull(AudioOut.FRAME);
         if (b == null) {
             if (was) e.audio.endOfTransmission();
@@ -178,23 +183,31 @@ final class SpeakerRouter {
             return false;
         }
         long id = queue.lastId();
-        ActiveCall c = queued.get(id);
-        if (c != null && c != speaker) {
-            logSkip(c.id, false);
-            ActiveCall prev = speaker;
-            if (prev != null) prev.ev.background = true;   // its later updates (if it talks again) must not take the display
-            synchronized (lock) { set(c, null); }
-            forgetPlayed();
-        }
+        if (!e.audio.isOpen()) nowOn(queued.get(id));   // no sound card: nothing is ever heard, so the call whose turn it is
         e.audio.play(id, b, b.length);
         return true;
+    }
+
+    /**
+     * QUEUE: the call on the speaker (and the display) changes when the next call is heard, not when its audio leaves
+     * the queue: the jitter buffer and the sound card still hold up to half a second of the call before it.
+     */
+    void showHeard() { if (e.audio.isOpen()) nowOn(queued.get(e.audio.heardCall())); }
+
+    void nowOn(ActiveCall c) {
+        if (c == null || c == speaker) return;
+        logSkip(c.id, false);
+        ActiveCall prev = speaker;
+        if (prev != null) prev.ev.background = true;   // its later updates (if it talks again) must not take the display
+        synchronized (lock) { if (mode != NativeEngine.SpeakerMode.QUEUE) return; set(c, null); }
+        forgetPlayed();
     }
 
     /** QUEUE: lets go of calls that are over and have nothing left in the queue (their audio is already released). */
     void forgetPlayed() {
         for (var en : queued.entrySet()) {
             ActiveCall a = en.getValue();
-            if (a.ended && !queue.has(en.getKey())) { queued.remove(en.getKey()); logSkip(en.getKey(), a != speaker); }   // speaker stays shown via 'speaker'/'last' (no audio)
+            if (a.ended && !queue.has(en.getKey()) && !e.audio.audible(en.getKey())) { queued.remove(en.getKey()); logSkip(en.getKey(), a != speaker); }   // speaker stays shown via 'speaker'/'last' (no audio)
         }
     }
 
@@ -248,7 +261,8 @@ final class SpeakerRouter {
         if (mode == NativeEngine.SpeakerMode.MIX) return flowing && (!mix.idle() || e.audio.audible(-1)) ? 2 : 0;
         if (mode == NativeEngine.SpeakerMode.QUEUE) {
             ActiveCall q = speaker;
-            return flowing && (q != null && (e.audio.audible(q.id) || queue.has(q.id)) || queue.queuedSamples() > 0) ? 2 : 0;
+            // not lit for audio that only waits: the display would light up with the name of the call before it
+            return flowing && q != null && (e.audio.audible(q.id) || queue.has(q.id) || queue.queuedSamples() > 0) ? 2 : 0;
         }
         ActiveCall c = speaker != null ? speaker : last;
         if (c == null) return 0;

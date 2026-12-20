@@ -33,5 +33,13 @@ public class CallEvent {
     public boolean namedByChannel() {
         return talkgroup < 0 && ("APCO-25".equals(protocol) || "DMR".equals(protocol) || "NXDN".equals(protocol));
     }
+    /**
+     * True if this call goes on the big display the moment it starts. A call in the background waits until it is heard
+     * on the speaker. An emergency is shown at once, except while calls are queued: there the display names only what is playing.
+     */
+    public boolean showsAtStart(boolean queue) {
+        if (!isVoiceCall()) return isEmergency();
+        return !background || (isEmergency() && !queue);
+    }
     public boolean isNoTuner() { return event.toLowerCase().contains("no tuner"); }
 }

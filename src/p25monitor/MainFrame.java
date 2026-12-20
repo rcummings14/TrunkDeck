@@ -214,12 +214,11 @@ public class MainFrame extends JFrame {
         if (System.currentTimeMillis() < demoUntil) return "demo";
         if (!nativeEngine.isRunning()) return "stopped";
         String what = "scanning";
-        for (p25monitor.nativeengine.CallView c : nativeEngine.activeCalls()) {
-            if (!c.onSpeaker) continue;
+        p25monitor.nativeengine.CallView c = nativeEngine.speakerCall();
+        if (c != null) {
             Talkgroup t = app.current == null ? null : app.current.find(c.tg);
             String name = t != null ? t.displayName() : c.alias != null && !c.alias.isBlank() ? c.alias : "";
             what = "TG " + c.tg + (name.isBlank() || name.equals(String.valueOf(c.tg)) ? "" : " " + name);
-            break;
         }
         if (nativeEngine.speakerMuted()) what += " (speaker muted)";
         int feeds = 0, up = 0; long ok = 0, failed = 0; boolean calls = false;
@@ -831,7 +830,7 @@ public class MainFrame extends JFrame {
         }
         boolean listed = t != null && s.find(t.decimal) != null;
         // only the call actually being heard drives the big display (other grants just go in the log)
-        if ((e.isVoiceCall() || e.isEmergency()) && (!e.background || e.isEmergency())) display.onCall(e, listed ? t : null);
+        if (e.showsAtStart(nativeEngine.speakerMode() == p25monitor.nativeengine.NativeEngine.SpeakerMode.QUEUE)) display.onCall(e, listed ? t : null);
         if (lanCard != null) lanCard.note(e, listed ? t : null);
         monitor.add(e, listed ? t : null, t);
         talkgroups.heard(t);

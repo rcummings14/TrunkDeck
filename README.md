@@ -128,6 +128,12 @@ Also in this beta:
   the systems folder kept the name New_system. The folder now takes the system's name when the system is first saved
   (with _2, _3 and so on if that name is already used), and the last-used and auto-start settings follow it. Folders
   of existing systems keep their names. Reported by enforcer52.
+* **Queued calls on the display.** With the speaker in Queue mode, the display now names only the call you are
+  hearing. Before, a DMR, NXDN, Fusion or analog call that was still waiting its turn took over the display at once,
+  so the name of the last queued call showed while the first was still talking. The name now changes when the next
+  call is heard, in the full window, in Display only and on the home-network page. Reported by enforcer52.
+* **Label bar in Display only.** With the Full color display, or your own label bar colour, the bar was drawn across
+  the top of the buttons. It now sits behind the field labels.
 * **Find systems near me.** On the Systems page, TrunkDeck steps one RTL-SDR across the public-safety bands,
   finds the control channels that stay on, and names each one (P25, Phase 2, DMR, NXDN, EDACS, Motorola Type II,
   or Yaesu Fusion). With a saved RadioReference account it looks them up. Monitoring pauses while it searches.

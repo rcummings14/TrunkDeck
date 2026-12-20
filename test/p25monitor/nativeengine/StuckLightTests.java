@@ -149,6 +149,8 @@ public final class StuckLightTests {
             ActiveCall q = call(702);
             ne.speaker.queue.push(q.id, q.tg, tone, 160);   // samples that never play (the Dec 13 bug)
             ao.play(-1, tone, 160);
+            check(ne.speaker.displayState() == 0, "QUEUE: audio that only waits does not light the display (no call is heard yet)");
+            ne.speaker.speaker = q;   // its turn: it is the call being heard
             check(ne.speaker.queue.queuedSamples() > 0 && ne.speaker.displayState() == 2, "QUEUE: lit while audio flows");
             quiet.run();
             check(ne.speaker.queue.queuedSamples() > 0 && ne.speaker.displayState() == 0, "QUEUE: samples stuck in the queue, speaker quiet: dark");
