@@ -37,6 +37,7 @@ public final class PlaybackTests {
             playWav();
             pauseAndLive();
             oneAtATime();
+            callMemory();
             if (GraphicsEnvironmentHeadless()) System.out.println("PlaybackTests window: skipped (needs a display)");
             else window();
         } finally {
@@ -129,6 +130,36 @@ public final class PlaybackTests {
         String played = AudioPlayer.play(mp3File.toFile(), "North Dispatch", "01-02 03:04:05");
         check(played == null && waitFor(() -> !AudioPlayer.active() && sinks.size() == 1 && sinks.get(0).rate == 8000 && sinks.get(0).bytes().length > 4000, 3000),
                 "the MP3 plays inside TrunkDeck");
+    }
+
+    static void callMemory() throws Exception {
+        System.out.println("8. the last calls kept in memory play without a recording");
+        CallMemory.setEnabled(true); CallMemory.clear();
+        byte[] first = tonePcm(8000, 440, 0.3);
+        CallMemory.add("20261220_100000", 1001, 555, 1000, first);
+        for (int i = 1; i < 55; i++) CallMemory.add(String.format("20261220_1001%02d", i), 1000 + i % 3, 0, 1000 + i, tonePcm(8000, 300, 0.05));
+        check(CallMemory.size() == CallMemory.MAX_CALLS, "keeps the last " + CallMemory.MAX_CALLS + " (" + CallMemory.size() + ")");
+        check(CallMemory.find("2026-12-20 10:00:00", 1001, 555) == null, "the oldest is gone");
+        CallMemory.Call c = CallMemory.find("2026-12-20 10:01:54", 1000, 0);
+        check(c != null && c.tg() == 1000 && CallMemory.latest(1000) == c, "found by its call-log time and talkgroup; newest of its talkgroup");
+        CallMemory.add("20261220_100200", 1002, 777, 5000, first);
+        CallMemory.Call m = CallMemory.find("2026-12-20 10:02:00", 1002, 777);
+        check(m != null && RecordingFiles.matchesPlaying(call("2026-12-20 10:02:00", 1002, 777, "Group Call", "", 1000), m.key()) && !m.key().exists(), "its call-log row shows it playing; nothing on disk");
+        List<Fake> sinks = new ArrayList<>();
+        AudioPlayer.setVolume(1);
+        AudioPlayer.sinkOverride = () -> { Fake f = new Fake(); sinks.add(f); return f; };
+        AudioPlayer.beforeChunk = null;
+        String err = AudioPlayer.play(m, "North Dispatch", "12-20 10:02:00");
+        check(err == null && AudioPlayer.same(m.key()), "plays from memory (" + err + ")");
+        check(waitFor(() -> !AudioPlayer.active() && !sinks.isEmpty() && sinks.get(0).closed, 3000), "playback finishes");
+        check(sinks.size() == 1 && sinks.get(0).rate == 8000 && sinks.get(0).channels == 1 && Arrays.equals(first, sinks.get(0).bytes()), "the speaker line got the call as kept");
+        CallMemory.setEnabled(false);
+        CallMemory.add("20261220_100300", 1003, 0, 6000, first);
+        check(CallMemory.size() == 0 && CallMemory.latest(1002) == null, "switched off: forgets them and keeps no new ones");
+        CallMemory.setEnabled(true);
+        for (int i = 0; i < 8; i++) CallMemory.add("20261220_1004" + i, 1004, 0, 7000, new byte[10 << 20]);
+        check(CallMemory.size() < 8, "very long calls cannot use up memory (" + CallMemory.size() + " of 8 kept)");
+        CallMemory.clear();
     }
 
     static void playWav() throws Exception {

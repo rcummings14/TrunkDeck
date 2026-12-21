@@ -25,7 +25,7 @@ import java.util.Locale;
 final class DisplayOnly {
     static final String KEY_BOUNDS = "ui.displayOnly.bounds", KEY_ON_TOP = "ui.displayOnly.onTop";
     /** The display's own size in the main window (Simple view): zoom 1. */
-    static final int BASE_W = 560, BASE_H = 230;
+    static final int BASE_W = 560, BASE_H = 236;
     static final Dimension DEFAULT_SIZE = new Dimension(780, 260), MIN_SIZE = new Dimension(300, 120);
     static final double MIN_ZOOM = 0.5, MAX_ZOOM = 4;
 

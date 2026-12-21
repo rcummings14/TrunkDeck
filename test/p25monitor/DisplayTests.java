@@ -68,12 +68,57 @@ public final class DisplayTests {
             d.applyLit(2, now + 5000); check(r, d.active, "4 s demo rule dimmed a call that is still playing");
             d.applyLit(1, now + 5100); check(r, !d.active && d.hang, "not in hang time after the audio finished");
             d.applyLit(0, now + 7600); check(r, !d.active && !d.hang, "not idle after hang time");
+            // a Fusion caller has no number, and the radio's ID comes after the callsign
+            ScannerDisplay y = new ScannerDisplay();
+            CallEvent f = new CallEvent(); f.protocol = "Fusion"; f.talkgroup = 0; f.to = "ALL";
+            y.onCall(f, null);              check(r, y.radio.equals("-"), "Fusion, caller not known yet: " + y.radio);
+            f.from = "KE8EOD-510"; f.caller = "KE8EOD-510";
+            y.callUpdated(f);               check(r, y.radio.equals("KE8EOD-510"), "a callsign learned during the call: " + y.radio);
+            f.caller = "KE8EOD-510  ID FDC3M";
+            y.callUpdated(f);               check(r, y.radio.equals("KE8EOD-510  ID FDC3M"), "the radio's ID learned during the call: " + y.radio);
+            CallEvent other = new CallEvent(); other.from = "N8FMD"; other.caller = "N8FMD";
+            y.callUpdated(other);           check(r, y.radio.equals("KE8EOD-510  ID FDC3M"), "another call's update changed the display: " + y.radio);
+            p25monitor.nativeengine.CallView v = new p25monitor.nativeengine.CallView(); v.caller = "KE8QEL";
+            check(r, LanCard.radioOf(v, null).equals("KE8QEL"), "home-network page, Fusion caller");
+            v.src = 1001; v.caller = "";    check(r, LanCard.radioOf(v, null).equals("1001"), "home-network page, numbered radio");
+            // the voice meter: up at once, down smoothly, the peak line holds, and silence ends the repaints
+            ScannerDisplay m = new ScannerDisplay();
+            check(r, !m.stepVoice(now), "no supplier, no voice meter");
+            float[][] in = {{0.1f, 0.5f}};
+            m.voiceLevel = () -> { float[] x = in[0]; in[0] = null; return x; };
+            check(r, m.stepVoice(now + 100) && Math.abs(m.voiceDb + 20) < 0.01 && Math.abs(m.voicePeak + 6.02) < 0.01, "voice level " + m.voiceDb + ", peak " + m.voicePeak);
+            check(r, !m.stepVoice(now + 133) && Math.abs(m.voiceDb + 20) < 0.01, "nothing new heard: the meter stays, " + m.voiceDb);
+            in[0] = new float[]{0, 0}; m.stepVoice(now + 166);
+            check(r, m.voiceDb < -21 && m.voiceDb > -22 && Math.abs(m.voicePeak + 6.02) < 0.01, "falls smoothly: " + m.voiceDb + ", peak holds: " + m.voicePeak);
+            long vt = now + 166; int steps = 0;
+            while (m.stepVoice(vt += 33) && steps < 500) steps++;
+            while (steps < 500 && m.voicePeak > ScannerDisplay.VOICE_LOW) { m.stepVoice(vt += 33); steps++; }
+            check(r, m.voiceDb == ScannerDisplay.VOICE_LOW && m.voicePeak == ScannerDisplay.VOICE_LOW && !m.stepVoice(vt + 33), "back to empty: " + m.voiceDb + " " + m.voicePeak);
+            check(r, voiceAsDecoded(), "the meter's level is before the volume and mute");
             ScannerDisplay demo = new ScannerDisplay();
             demo.onCall(e, null);
             demo.applyLit(-1, now + 3000); check(r, demo.active, "demo mode dimmed early");
             demo.applyLit(-1, now + 4500); check(r, !demo.active, "demo mode did not dim after 4 s");
         }
         return r;
+    }
+
+    static boolean voiceAsDecoded() {
+        AudioOut a = new AudioOut(new AudioOut.Sink() {
+            public void open(int rate) {}
+            public void write(byte[] b, int off, int len) { try { Thread.sleep(5); } catch (InterruptedException e) { Thread.currentThread().interrupt(); } }
+            public void close() {}
+        });
+        a.open(); a.setVolume(0.1f); a.setMuted(true);
+        float[] v = new float[AudioOut.RATE]; java.util.Arrays.fill(v, 0.5f);
+        a.play(7, v, v.length);
+        float rms = 0, peak = 0;
+        for (int i = 0; i < 40 && rms < 0.49f; i++) {
+            try { Thread.sleep(20); } catch (InterruptedException e) { break; }
+            float[] l = a.takeLevel(); if (l != null) { rms = Math.max(rms, l[0]); peak = Math.max(peak, l[1]); }
+        }
+        a.close();
+        return Math.abs(rms - 0.5f) < 0.01f && Math.abs(peak - 0.5f) < 0.01f;
     }
 
     /** A Windows playback device that reports a huge buffer must not keep the call light on for minutes. */

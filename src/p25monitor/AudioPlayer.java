@@ -73,6 +73,16 @@ public final class AudioPlayer {
         } catch (Exception ex) {
             return "That recording can't be played.";
         }
+        return play(pcm, f, callTitle, callWhen);
+    }
+
+    /** A call kept in memory (never saved to disk). Null if it started; otherwise a plain message. */
+    public static String play(CallMemory.Call c, String callTitle, String callWhen) {
+        if (c == null) return "That call is no longer kept.";
+        return play(new EngineLibs.Pcm(c.rate(), 1, c.pcm16()), c.key(), callTitle, callWhen);
+    }
+
+    private static String play(EngineLibs.Pcm pcm, File f, String callTitle, String callWhen) {
         if (pcm == null || pcm.data == null || pcm.data.length < 4 || pcm.sampleRate <= 0 || pcm.channels < 1 || pcm.channels > 2)
             return "That recording can't be played.";
         String failed = null;

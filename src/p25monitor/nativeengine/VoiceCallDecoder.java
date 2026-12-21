@@ -774,6 +774,7 @@ final class VoiceCallDecoder {
         ev.talkgroup = y.dgid;
         ev.to = y.to();
         ev.from = y.source;
+        ev.caller = y.caller();
         String id = y.radioId();
         ev.details = "FUSION " + y.mode + "  DG-ID " + y.dgid + (id.isEmpty() ? "" : "  RADIO ID " + id) + (y.uplink.isEmpty() ? "" : "  VIA " + y.uplink) + ("VW".equals(y.mode) ? " (untested)" : "");
     }

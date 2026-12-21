@@ -426,6 +426,8 @@ final class CallManager {
             if (src.isEmpty() && c.src > 0) src.add(new long[]{0, c.src});
             e.streaming.callFinished(c.t, new OpenMhzUploader.Call(c.tg, c.freq, c.start, pcm, n, src, c.emergency, (int) Math.min(Integer.MAX_VALUE, c.imbeErrSum), List.of()), Math.max(0, c.src));
         }
+        if (p25monitor.CallMemory.enabled())   // the last calls, for playing back without a recording (Recordings page)
+            p25monitor.CallMemory.add(e.fileTs.format(new Date(c.start)), c.tg, c.src, c.start, EngineLibs.pcm16(pcm, n));
         if ((c.t != null && c.t.record) || recordAll()) {
             String stamp = e.fileTs.format(new Date(c.start));
             CompletableFuture.runAsync(() -> {

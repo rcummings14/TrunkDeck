@@ -92,7 +92,7 @@ public final class NativeEngine {
     }
 
     /**
-     * Per-receiver settings of an SDRplay / HackRF / LimeSDR / USRP (SoapySDR, 1.7.0, untested with real hardware):
+     * Per-receiver settings of an SDRplay / HackRF / LimeSDR / USRP (SoapySDR, 1.7.0; only SDRplay is tested with real hardware):
      * "native.tuner.soapy-DRIVER-SERIAL.*" role, sample rate, gain code (see {@link SoapyDriver#gainCodes}), PPM,
      * bias-T (SDRplay only), antenna (blank = sensible default) and a fixed centre in MHz (blank = automatic).
      */
@@ -638,7 +638,7 @@ public final class NativeEngine {
     }
 
     /**
-     * Real receivers: every Airspy R2 or Mini and RTL-SDR dongle found, plus (1.7.0, untested with real hardware) SDRplay,
+     * Real receivers: every Airspy R2 or Mini and RTL-SDR dongle found, plus (1.7.0, only SDRplay is tested with real hardware) SDRplay,
      * HackRF, LimeSDR and USRP receivers through SoapySDR. The control tuner is the one set to "control", else an
      * Airspy set to "auto" (it covers the control channel and the voice channels around it at once), else a SoapySDR
      * receiver set to "auto" (wideband like the Airspy), else an RTL dongle set to "auto". Every other receiver roams for voice.
@@ -662,7 +662,7 @@ public final class NativeEngine {
             try { soapy = SoapySdr.list(); } catch (Throwable t) { soapyErr = String.valueOf(t.getMessage()); }
             drainSoapyLog();
             if (soapyErr == null) {
-                log("SoapySDR (SDRplay / HackRF / LimeSDR / USRP, untested): " + SoapySdr.libraryInfo() + "; " + soapy.size() + " receiver(s) found in " + (System.currentTimeMillis() - t0) + " ms");
+                log("SoapySDR (SDRplay / HackRF / LimeSDR / USRP): " + SoapySdr.libraryInfo() + "; " + soapy.size() + " receiver(s) found in " + (System.currentTimeMillis() - t0) + " ms");
                 for (String st : SoapySdr.status()) if (!st.contains("driver ready")) log("SoapySDR " + st);
             } else log("SoapySDR receivers (SDRplay / HackRF / LimeSDR / USRP): not available - " + soapyErr.split("\n")[0]);
         } else log("SoapySDR receivers switched off (Engine page)");
@@ -761,7 +761,7 @@ public final class NativeEngine {
         }
         if (tuners.size() == 1 && !conventional) log(ccTuner.wideband() ? (ccTuner.src instanceof AirspyR2 ? "One Airspy" : "One wideband receiver") + ": every voice channel inside its window is decoded (" + ccTuner.window() + ")."
                 : "Only one dongle: voice channels are decoded only when they fall inside the control dongle's window (about 2 MHz).");
-        for (Tuner t : tuners) if (t.src instanceof SoapySdr) { log("Note: " + SoapyDriver.UNTESTED_NOTE); break; }
+        for (Tuner t : tuners) if (t.src instanceof SoapySdr s && !s.info().driver.tested()) { log("Note: " + SoapyDriver.UNTESTED_NOTE); break; }
     }
 
     SoapySdr openSoapy(SoapySdr.Info i) {
@@ -826,6 +826,23 @@ public final class NativeEngine {
         if (target == null || !target.applyGain(gainTenths)) return;
         int applied = target.gainSetting();
         log("RTL-SDR " + target.info().label().trim() + " gain " + (applied < 0 ? "auto" : applied / 10.0 + " dB"));
+    }
+
+    /**
+     * Writes a gain code ("agc:3", "db:40") to the running SoapySDR receiver (SDRplay, HackRF, LimeSDR, USRP) with this
+     * settings key. False when monitoring is stopped or that receiver was not opened. Does not retune.
+     */
+    public boolean applySoapyGain(String key, String code) {
+        if (key == null) return false;
+        SoapySdr target = null;
+        synchronized (this) {
+            if (!running) return false;
+            for (SoapySdr d : soapys) if (key.equals(d.info().key())) { target = d; break; }
+        }
+        if (target == null || !target.setGain(code)) return false;
+        log(target.info().tagged() + " gain " + target.gainReport);
+        drainSoapyLog();
+        return true;
     }
 
     static List<List<Long>> groupChannels(List<Long> ccs, long span) {
@@ -1786,6 +1803,8 @@ public final class NativeEngine {
     /** All current calls for the Monitor view: the one on the speaker first. */
     /** The call being heard from the speaker, also when it is already over on the air (Queue mode); null = none. */
     public CallView speakerCall() { return diag.speakerCall(); }
+    /** The voice meter: {@link AudioOut#takeLevel}. */
+    public float[] takeVoiceLevel() { return audio.takeLevel(); }
     public List<CallView> activeCalls() { return diag.activeCalls(); }
 
     /**

@@ -21,7 +21,7 @@ import java.util.concurrent.*;
  * <p>Streaming: a reader thread calls readStream (CS16) into a native buffer and copies whole blocks into a pool;
  * a decoder thread converts them and runs the DSP - the same split, queue, drop accounting, processing guard and stall
  * watchdog as {@link RtlSdr}.
- * <p><b>UNTESTED with real hardware</b> - tested against the real SoapySDR 0.8.1 library with a simulated module.
+ * <p>SDRplay is tested with real hardware; <b>the other receivers are not</b> - tested against the real SoapySDR 0.8.1 library with a simulated module.
  */
 public final class SoapySdr implements IqSource {
     static final int RX = 1;
@@ -300,8 +300,8 @@ public final class SoapySdr implements IqSource {
             if (!l.toLowerCase(Locale.ROOT).contains(driver.product.split(" ")[0].toLowerCase(Locale.ROOT).substring(0, 4))) l = driver.product + " " + l;
             return l;
         }
-        /** The label with the "(untested)" tag (receiver picker, engine log). */
-        public String tagged() { return label() + "  " + SoapyDriver.UNTESTED; }
+        /** The label, with the "(untested)" tag unless the receiver is tested (receiver picker, engine log). */
+        public String tagged() { return driver.tested() ? label() : label() + "  " + SoapyDriver.UNTESTED; }
         public String toString() { return tagged(); }
     }
 
@@ -501,6 +501,18 @@ public final class SoapySdr implements IqSource {
     }
 
     static double clamp(double v, double[] r) { return Math.max(r[0], Math.min(r[1], v)); }
+
+    /** Applies the gain code: driver-specific defaults, SDRplay IF AGC with an LNA state, or a total in dB. */
+    /**
+     * A new gain code for the open receiver, also while samples are streaming (the driver takes it at once; no retune).
+     * False when the receiver is closed. Driver warnings come in {@link #driverLog}.
+     */
+    public synchronized boolean setGain(String code) {
+        if (dev.address() == 0) return false;
+        gainCode = code == null ? "default" : code;
+        try { applyGain(); } catch (Throwable t) { throw new RuntimeException("Setting the gain failed: " + t, t); }
+        return true;
+    }
 
     /** Applies the gain code: driver-specific defaults, SDRplay IF AGC with an LNA state, or a total in dB. */
     void applyGain() throws Throwable {

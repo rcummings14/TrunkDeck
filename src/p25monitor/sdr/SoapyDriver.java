@@ -5,7 +5,7 @@ import java.util.*;
 
 /**
  * The receivers TrunkDeck drives through SoapySDR (1.7.0), with their sensible defaults and plain-English install hints.
- * <p><b>UNTESTED:</b> none of these was tested with real hardware (only with a simulated SoapySDR module and the real
+ * <p>SDRplay is tested with real hardware. <b>UNTESTED:</b> the others (only with a simulated SoapySDR module and the real
  * SoapySDR library). Airspy R2 and RTL-SDR keep their own, tested, native paths and are never opened through SoapySDR.
  */
 public enum SoapyDriver {
@@ -24,7 +24,10 @@ public enum SoapyDriver {
         this.key = key; this.product = product; this.module = module; this.defaultRate = defaultRate; this.rates = rates;
     }
 
-    /** Shown next to every one of these receivers in the app. */
+    /** Tried with real hardware: no "(untested)" tag or note in the app. */
+    public boolean tested() { return this == SDRPLAY; }
+
+    /** Shown in the app next to the receivers that are not {@link #tested}. */
     public static final String UNTESTED = "(untested)";
     public static final String ISSUES_URL = "https://github.com/rcummings14/TrunkDeck/issues";
     public static final String UNTESTED_NOTE = "Support for this receiver is new in 1.7.0 and has not been tested with real hardware. "

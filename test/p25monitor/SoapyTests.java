@@ -89,7 +89,7 @@ public class SoapyTests {
         System.out.println("Real SoapySDR " + lib + " with its real HackRF / LimeSDR / USRP modules, no receiver attached:");
         String out = run(Map.of("MOCK_RTL_COUNT", "0"), probeProps(lib, "-Dtrunkdeck.sdrplayApi=/nonexistent"), "p25monitor.SoapyEngineProbe");
         check(out.contains("START-FAILED No RTL-SDR dongle, Airspy or other receiver found"), "engine: plain 'no receiver found' message");
-        check(has(out, "LOG .*SoapySDR \\(SDRplay / HackRF / LimeSDR / USRP, untested\\): SoapySDR 0\\.8\\.\\d.*0 receiver\\(s\\) found"), "engine log: SoapySDR found, 0 receivers");
+        check(has(out, "LOG .*SoapySDR \\(SDRplay / HackRF / LimeSDR / USRP\\): SoapySDR 0\\.8\\.\\d.*0 receiver\\(s\\) found"), "engine log: SoapySDR found, 0 receivers");
         check(out.contains("SoapySDR SDRplay RSP: SDRplay API not installed - download it from sdrplay.com"), "engine log: 'SDRplay API not installed - download it from sdrplay.com'");
         check(!has(out, "SoapySDR (HackRF One|LimeSDR|Ettus USRP):"), "engine log: real HackRF / Lime / UHD modules load (no hint for them)");
         check(!out.contains("rtlsdrSupport") && !out.contains("airspySupport"), "SoapySDR's own RTL-SDR / Airspy modules are never loaded");
@@ -119,7 +119,7 @@ public class SoapyTests {
         check(has(out, "^STARTED"), "engine starts");
         check(has(out, "LOG .*4 receiver\\(s\\) found"), "4 receivers found");
         check(has(out, "Control tuner T1: (HackRF|LimeSDR|Ettus).*\\(untested\\) \\(10\\.0 MS/s, wideband"), "control tuner: a 10 MS/s one (widest first), wideband, tagged (untested)");
-        check(has(out, "Voice tuner T4: SDRplay.*\\(untested\\) \\(wideband"), "SDRplay (5 MS/s) roams for voice, wideband");
+        check(has(out, "Voice tuner T4: SDRplay.*\\(wideband") && !has(out, "SDRplay Dev.*\\(untested\\)"), "SDRplay (5 MS/s) roams for voice, wideband, not tagged (untested)");
         check(out.contains("Note: Support for this receiver is new in 1.7.0 and has not been tested with real hardware") && out.contains("github.com/rcummings14/TrunkDeck/issues"), "untested note with the GitHub Issues link in the log");
         check(m.contains("hackrf setSampleRate 1e+07") && m.contains("lime setSampleRate 1e+07") && m.contains("uhd setSampleRate 1e+07") && m.contains("sdrplay setSampleRate 5e+06"), "default rates: 10 MS/s (HackRF, Lime, USRP), 5 MS/s (SDRplay)");
         check(m.contains("hackrf setGainElement AMP=0") && m.contains("hackrf setGainElement LNA=24") && m.contains("hackrf setGainElement VGA=20"), "HackRF default gain: amp off, LNA 24, VGA 20");

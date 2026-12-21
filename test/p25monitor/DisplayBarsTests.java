@@ -11,7 +11,7 @@ public class DisplayBarsTests {
     static void check(boolean ok, String what) { if (ok) pass++; else fail++; System.out.println((ok ? "  ok    " : "  FAIL  ") + what); }
     static final DisplayPalette.Field TOP = DisplayPalette.Field.TOPBAR, TOPT = DisplayPalette.Field.SYSTEM,
             LAB = DisplayPalette.Field.LABELBAR, LABT = DisplayPalette.Field.LABELBAR_TEXT, LABELS = DisplayPalette.Field.LABELS;
-    static final int W = 1100, H = 270, PAD = 14;
+    static final int W = 1100, H = 270, PAD = ScannerDisplay.PAD;
 
     static ScannerDisplay display() {
         ScannerDisplay d = new ScannerDisplay();

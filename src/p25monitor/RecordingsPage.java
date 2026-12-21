@@ -21,6 +21,7 @@ public class RecordingsPage extends JPanel {
     final JButton playBtn = MainFrame.button("Play", Theme.Glyph.PLAY, Theme.GREEN);
     final Layouts.PathLabel folderPath = new Layouts.PathLabel(Theme.TEXT, Theme.ui(Font.PLAIN, 12f));
     final JLabel folderNote = new JLabel(" ");
+    final JCheckBox memoryBox = new JCheckBox("Keep the last " + CallMemory.MAX_CALLS + " calls in memory, so they can be played back without recording them");
 
     RecordingsPage(MainFrame f) {
         super(new BorderLayout(0, 10));
@@ -82,7 +83,20 @@ public class RecordingsPage extends JPanel {
         JPanel north = new JPanel(new BorderLayout(0, 8));
         north.setOpaque(false);
         north.add(head, BorderLayout.NORTH);
-        north.add(folderBlock, BorderLayout.SOUTH);
+        north.add(folderBlock, BorderLayout.CENTER);
+        boolean keep = !"false".equals(f.app.settings.getProperty(CallMemory.SETTING));
+        CallMemory.setEnabled(keep);
+        memoryBox.setSelected(keep);
+        memoryBox.setOpaque(false);
+        memoryBox.setToolTipText("<html>TrunkDeck keeps the last " + CallMemory.MAX_CALLS + " calls in memory, also those that are not recorded. Play them from the<br>"
+                + "live call log on the Monitor page (double-click, or Play) or with Replay last. They are not saved to disk:<br>"
+                + "they are gone when TrunkDeck closes. Turning this off forgets them at once.</html>");
+        memoryBox.addActionListener(e -> {
+            CallMemory.setEnabled(memoryBox.isSelected());
+            f.app.settings.setProperty(CallMemory.SETTING, String.valueOf(memoryBox.isSelected()));
+            f.app.saveSettings();
+        });
+        north.add(memoryBox, BorderLayout.SOUTH);
         add(north, BorderLayout.NORTH);
         showFolder();
 
@@ -140,7 +154,7 @@ public class RecordingsPage extends JPanel {
         JPanel top = new JPanel(new BorderLayout(8, 4));
         top.setOpaque(false);
         top.add(search, BorderLayout.CENTER);
-        JTextArea how = Layouts.wrapText("Calls are recorded for talkgroups with Rec ticked, or every call if \"Record every call\" is on for the system. Double-click a recording to play it here. A live call pauses it. Choose folder... sets where new recordings are saved. Older recordings stay where they are and can still be played.", Theme.DIM, null);
+        JTextArea how = Layouts.wrapText("Calls are recorded for talkgroups with Rec ticked, or every call if \"Record every call\" is on for the system. Double-click a recording to play it here. A live call pauses it. The last 50 calls are also kept in memory when the box above is ticked: play them from the live call log on the Monitor page, even if they were not recorded. Choose folder... sets where new recordings are saved. Older recordings stay where they are and can still be played.", Theme.DIM, null);
         how.setForeground(Theme.DIM);
         top.add(how, BorderLayout.SOUTH);
         card.add(top, BorderLayout.NORTH);
@@ -224,11 +238,38 @@ public class RecordingsPage extends JPanel {
         th.start();
     }
 
-    void playLatest(int tg) {
+    /** Plays a call kept in memory. A plain message is shown when it cannot be played. */
+    void playMemory(CallMemory.Call c, String title, String when) {
+        String call = title == null || title.isBlank() ? RecordingFiles.title(f.app.current, c.tg()) : title;
+        String clock = when == null || when.isBlank() ? RecordingFiles.whenFromFile(c.name()) : when;
+        Thread th = new Thread(() -> {
+            String err = AudioPlayer.play(c, call + " (in memory)", clock);
+            if (err != null) SwingUtilities.invokeLater(() -> f.toast(err));
+        }, "recording-open");
+        th.setDaemon(true);
+        th.start();
+    }
+
+    /** The newest call of this talkgroup, as a file, or kept in memory when that is newer (or there is no file). */
+    static File latestCall(int tg) {
         Path p = RecordingFiles.latest(App.recordingSearchDirs(), tg);
+        CallMemory.Call m = CallMemory.latest(tg);
+        if (m != null && (p == null || m.at() > p.toFile().lastModified())) return m.key();
+        return p == null ? null : p.toFile();
+    }
+
+    void playLatest(int tg) {
+        CallMemory.Call m = CallMemory.latest(tg);
+        File latest = latestCall(tg);
+        if (latest != null && m != null && latest.equals(m.key())) {
+            if (AudioPlayer.same(latest)) AudioPlayer.togglePause(); else playMemory(m, null, null);
+            return;
+        }
+        Path p = latest == null ? null : latest.toPath();
         if (p == null) {
             String name = RecordingFiles.title(f.app.current, tg);
-            f.toast("No recording for " + name + " yet. Tick Rec on the Talkgroups page (it starts with the next call).");
+            f.toast("No recording for " + name + " yet. Tick Rec on the Talkgroups page (it starts with the next call)"
+                    + (CallMemory.enabled() ? "." : ", or turn on keeping the last calls in memory on the Recordings page."));
             return;
         }
         if (AudioPlayer.same(p.toFile())) AudioPlayer.togglePause();

@@ -16,9 +16,9 @@ Then start TrunkDeck from the Start Menu / app menu or the Desktop icon.
 What changed in this beta: TrunkDeck-1.7.6-changes.txt in this folder.
 Full step-by-step guide (drivers, first start, CSV import, streaming): README.md
 
-NEW IN 1.7.0: SDRPLAY, HACKRF ONE, LIMESDR AND ETTUS USRP - UNTESTED. These receivers now work through SoapySDR
-(free drivers you install yourself; nothing new is bundled, and the SDRplay API must come from sdrplay.com). This support
-has NOT been tested with real hardware - if something doesn't work, please report it on GitHub Issues
+NEW IN 1.7.0: SDRPLAY, HACKRF ONE, LIMESDR AND ETTUS USRP. These receivers now work through SoapySDR
+(free drivers you install yourself; nothing new is bundled, and the SDRplay API must come from sdrplay.com). SDRplay is
+tested. HackRF, LimeSDR and USRP are NOT tested with real hardware yet - if something doesn't work, please report it on GitHub Issues
 (https://github.com/rcummings14/TrunkDeck/issues) with "Copy diagnostics" from the Engine page. Airspy R2 and RTL-SDR
 are tested and unchanged. What to install for Windows, Fedora and Debian/Ubuntu: README.md, "Supported receivers".
 
