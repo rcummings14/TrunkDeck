@@ -213,7 +213,14 @@ final class ControlChannel {
         }
     }
 
+    /**
+     * TD_TEST_GRANT_NO_SRC=1, for tests: grants carry no radio ID (as on systems that send 0), so it must come from the
+     * voice channel.
+     */
+    static final boolean GRANTS_WITHOUT_SRC = System.getenv("TD_TEST_GRANT_NO_SRC") != null;
+
     void grant(int tg, int src, int channel, int so, boolean update, boolean patch) {
+        if (GRANTS_WITHOUT_SRC && src > 0) src = 0;
         long now = System.currentTimeMillis();
         String key = "G" + tg;
         ActiveCall c = e.callMap.get(key);

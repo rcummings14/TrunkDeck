@@ -88,7 +88,7 @@ If TrunkDeck is useful to you, you can support it here: [https://paypal.me/Trunk
   DMR). Other modes and channels already listed are left out, and a message says how many were added. Paste several
   tables to build one system. Nothing is downloaded: TrunkDeck only reads what you copied.
 * **PPM calibration with a waterfall** (Engine page → **Calibrate…** next to each RTL-SDR, and each SDRplay / HackRF /
-  LimeSDR / USRP receiver, untested with those): a live waterfall around a
+  LimeSDR / USRP receiver, untested with HackRF, LimeSDR and USRP): a live waterfall around a
   control channel or a NOAA weather station, with a line where the signal should be. Turn PPM until the signal sits on
   the line, or press Auto, then Save & close. Monitoring pauses while it's open and starts again when it closes.
 * **Easier tone entry for analog channels:** `154.8225 206.5` and `154.8225: 206.5` are now read the same as
@@ -129,7 +129,7 @@ If TrunkDeck is useful to you, you can support it here: [https://paypal.me/Trunk
   listens on those channels and decodes the P25 voice. Encrypted calls are skipped.
 * **Receivers:** one **Airspy R2** (about 8.8 MHz at 10 MS/s - often a whole site at once, many calls decoded in parallel)
   and/or one or more **RTL-SDR** dongles (a control dongle plus roaming voice dongles). Own drivers - no SDR# / SDRTrunk.
-  New in 1.7.0 and **untested**: **SDRplay**, **HackRF One**, **LimeSDR** and **Ettus USRP** through SoapySDR - see
+  Also **SDRplay** (tested), and **HackRF One**, **LimeSDR** and **Ettus USRP** (**untested**), through SoapySDR - see
   [Supported receivers](#supported-receivers).
 * **Other radio systems** (new in 1.7.5; EDACS, Fusion DN voice and analog FM tested on real systems, the others **untested**): DMR (conventional, Tier III, Capacity Plus, Connect Plus, XPT),
   NXDN (conventional and Type-C trunking), Motorola Type II SmartNet / SmartZone (analog or P25 voice), Yaesu System
@@ -205,13 +205,13 @@ Uninstall: `~/.local/share/trunkdeck/uninstall.sh`.
 |---|---|---|
 | **RTL-SDR** (RTL2832U) | Tested | Windows: WinUSB driver via Zadig. Linux: the installer's USB setup. (librtlsdr is bundled.) |
 | **Airspy R2** | Tested | Windows: WinUSB driver via Zadig. Linux: USB setup + `libusb1`. (TrunkDeck's own driver.) |
-| **SDRplay** RSP1A / RSP1B / RSP2 / RSPdx / RSPduo | **RSP1B tested** | The **SDRplay API 3.15+** from [sdrplay.com](https://www.sdrplay.com) (not redistributable) + SoapySDR; the Windows release includes the updated SDRplay module |
+| **SDRplay** RSP1A / RSP1B / RSP2 / RSPdx / RSPduo | Tested (RSP1B) | The **SDRplay API 3.15+** from [sdrplay.com](https://www.sdrplay.com) (not redistributable) + SoapySDR; the Windows release includes the updated SDRplay module |
 | **HackRF One** | **UNTESTED** (1.7.0) | SoapySDR + HackRF module (Windows: also WinUSB via Zadig) |
 | **LimeSDR** (USB / Mini) | **UNTESTED** (1.7.0) | SoapySDR + LimeSuite module |
 | **Ettus USRP** (B2xx, N2xx, X3xx...) | **UNTESTED** (1.7.0) | SoapySDR + UHD module, then `uhd_images_downloader` once |
 
 **UNTESTED** = new in 1.7.0 and not yet tried with real hardware (only with simulated receivers in `test/p25monitor/SoapyTests.java`).
-The Engine page marks these receivers *(untested)* ([screenshot](docs/screenshots/engine-untested-receivers.png)). If one doesn't work, please open an
+The Engine page marks those receivers *(untested)* ([screenshot](docs/screenshots/engine-untested-receivers.png)). If one doesn't work, please open an
 [issue](https://github.com/rcummings14/TrunkDeck/issues) with *Copy diagnostics* from the Engine page, the receiver model,
 your OS and driver versions.
 

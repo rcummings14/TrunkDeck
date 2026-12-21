@@ -54,6 +54,12 @@ public final class YsfDecoder implements C4fmDemod.Sink {
             String id = dest.substring(5).trim();
             return id.isEmpty() || id.equals("*****") ? "" : id;
         }
+
+        /** Who is talking, for the display: the callsign, and the radio's own ID when it sends one. */
+        public String caller() {
+            String call = source.trim(), id = radioId();
+            return id.isEmpty() ? call : call.isEmpty() ? "ID " + id : call + "  ID " + id;
+        }
         @Override public String toString() {
             String id = radioId();
             return "Fusion " + mode + " " + (source.isEmpty() ? "?" : source) + " -> " + (dest.isEmpty() ? "?" : to()) + " DG-ID " + dgid + (id.isEmpty() ? "" : " radio ID " + id);

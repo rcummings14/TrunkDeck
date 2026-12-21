@@ -62,8 +62,10 @@ public class ScannerDisplay extends JComponent {
     public boolean embedTouch;
     /** Logical y of the button row, set while painting so the buttons sit under the fields. */
     int buttonTopLogical;
-    /** Touch-button height, and the gap from the button bottom to the component edge (the glass rim sits 14px in). */
-    static final int TOUCH_BTN_H = 28, TOUCH_RIM = 30, VALUE_GAP = 20;
+    /** Touch-button height, and the gap from the button bottom to the component edge (the glass rim sits PAD in). */
+    /** The dark frame around and between the display and the side meters. */
+    static final int PAD = 8;
+    static final int TOUCH_BTN_H = 28, TOUCH_RIM = PAD + 16, VALUE_GAP = 20;
 
     /** Talkgroup on the glass while a call is showing, or -1 while scanning or stopped. */
     public int shownTalkgroup() {
@@ -88,6 +90,17 @@ public class ScannerDisplay extends JComponent {
     boolean lastActive, lastHang;
     /** Paint counter (tests). */
     public long paints;
+
+    /** Voice level since the last look, {RMS, peak} 0..1 (AudioOut.takeLevel), null = nothing new. No supplier: no meter. */
+    public java.util.function.Supplier<float[]> voiceLevel;
+    public static final float[] NO_VOICE = {0, 0};
+    /** The voice meter runs from this level (dBFS) to 0. */
+    static final double VOICE_LOW = -48;
+    private static final int VOICE_H = 10;
+    double voiceDb = VOICE_LOW, voicePeak = VOICE_LOW;
+    private double voiceIn = VOICE_LOW, voicePeakIn = VOICE_LOW;
+    private long voiceAt, voicePeakAt, voiceTextAt;
+    private String voiceText = "-";
 
     /** Animation: 20 fps from one Swing timer; it repaints only when the display is on screen and the window is not minimized. */
     public static final int FRAME_MS = 33;           // <= 30 fps while the marquee scrolls
@@ -144,7 +157,13 @@ public class ScannerDisplay extends JComponent {
     /** Same rectangle in component pixels (display-only zoom included), for the tooltip. */
     Rectangle signalTip;
 
+    /** Where the voice meter was drawn, in component pixels, for its tooltip. Null = not drawn. */
+    Rectangle voiceTip;
+
     @Override public String getToolTipText(java.awt.event.MouseEvent e) {
+        Rectangle vt = voiceTip;
+        if (vt != null && e != null && vt.contains(e.getPoint()))
+            return "<html>The decoded voice, straight out of the vocoder. The speaker slider, Mute and the<br>Windows volume do not change it. The white line marks the peaks.</html>";
         Rectangle r = signalTip;
         if (r == null || e == null || !r.contains(e.getPoint())) return null;
         String t = Jargon.tip("Signal");
@@ -178,7 +197,49 @@ public class ScannerDisplay extends JComponent {
         boolean changed = active != lastActive || hang != lastHang;
         lastActive = active; lastHang = hang;
         // animating: every frame; otherwise 4 times a second (call timer, meters) - this lowers idle CPU vs 1.4.4
-        if (animating() || fading || changed || now - lastPaint >= 250) repaint();
+        if (stepVoice(now) || animating() || fading || changed || now - lastPaint >= 250) repaint();
+    }
+
+    /** Moves the voice meter: up at once, down smoothly; the peak line holds for a second. True while it has something to show. */
+    boolean stepVoice(long now) {
+        var s = voiceLevel;
+        if (s == null) return false;
+        double was = voiceDb, wasPeak = voicePeak;
+        float[] l = s.get();
+        if (l != null) { voiceIn = voiceDb(l[0]); voicePeakIn = voiceDb(l[1]); }
+        double dt = voiceAt == 0 ? 0 : Math.min(100, now - voiceAt) / 1000.0;
+        voiceAt = now;
+        voiceDb = Math.max(voiceIn, voiceDb - 45 * dt);
+        if (voicePeakIn >= voicePeak) { voicePeak = voicePeakIn; voicePeakAt = now; }
+        else if (now - voicePeakAt > 1000) voicePeak = Math.max(voicePeakIn, voicePeak - 30 * dt);
+        if (now - voiceTextAt >= 250) { voiceTextAt = now; voiceText = voiceDb > VOICE_LOW ? Math.round(voiceDb) + " dB" : "-"; }
+        return voiceDb != was || voicePeak != wasPeak;
+    }
+
+    static double voiceDb(double v) { return v <= 0 ? VOICE_LOW : Math.max(VOICE_LOW, Math.min(0, 20 * Math.log10(v))); }
+
+    /** The voice meter: green, then yellow from -10 dB and red from -4 dB. */
+    private void paintVoice(Graphics2D g, int x, int y, int room, double z, DisplayPalette th) {
+        g.setFont(DisplayFont.ui(11f));
+        g.setColor(th.get(DisplayPalette.Field.LABELS));
+        g.drawString("VOICE", x, y + VOICE_H - 1);
+        int x1 = x + g.getFontMetrics().stringWidth("VOICE") + 12, textW = 50;
+        int cells = Math.min(560, room - (x1 - x) - textW) / 6;
+        if (cells < 8) { voiceTip = null; return; }
+        double lit = cells * (voiceDb - VOICE_LOW) / -VOICE_LOW;
+        for (int i = 0; i < cells; i++) {
+            double db = VOICE_LOW * (1 - (i + 0.5) / cells);
+            g.setColor(i + 0.5 > lit ? new Color(220, 230, 240, 34) : db > -4 ? METER_BAD : db > -10 ? METER_WEAK : METER_GOOD);
+            g.fillRect(x1 + i * 6, y, 4, VOICE_H);
+        }
+        if (voicePeak > VOICE_LOW) {
+            g.setColor(new Color(0xEAF7FF));
+            g.fillRect(x1 + (int) Math.round((cells * 6 - 4) * (voicePeak - VOICE_LOW) / -VOICE_LOW), y - 1, 2, VOICE_H + 2);
+        }
+        g.setFont(DisplayFont.ui(13f));
+        g.setColor(th.get(DisplayPalette.Field.FREQ));
+        g.drawString(voiceText, x1 + cells * 6 + 8, y + VOICE_H);
+        voiceTip = new Rectangle((int) (x * z), (int) ((y - 4) * z), (int) ((x1 - x + cells * 6 + textW) * z), (int) ((VOICE_H + 8) * z));
     }
 
     /** Moves the backlight towards lit (a call on the display, or its hang time) or dark; true while it is fading. */
@@ -254,14 +315,28 @@ public class ScannerDisplay extends JComponent {
             favorite = t != null && t.favorite;
             muted = t != null && t.muted;
         }
-        radioId = e.radioId;
-        radio = e.radioId >= 0 ? String.valueOf(e.radioId) : (e.from.isBlank() ? "-" : e.from);
+        shown = e;
+        setRadio(e);
         freq = e.frequencyMHz > 0 ? String.format(Locale.ROOT, "%.5f", e.frequencyMHz) : "-";
         if (e.frequencyMHz > 25 && e.frequencyMHz < 1300 && voiceFreqs.size() < 64) voiceFreqs.add(Math.round(e.frequencyMHz * 1e5) / 1e5);
         encrypted = e.isEncrypted();
         emergency = e.isEmergency();
         liveTint = t == null ? null : TalkgroupColors.parse(t.color);
         eventText = (e.event + (e.timeslot.isBlank() ? "" : "  " + e.timeslot)).toUpperCase();
+        repaint();
+    }
+
+    /** The call these fields show. */
+    private CallEvent shown;
+
+    private void setRadio(CallEvent e) {
+        radioId = e.radioId;
+        radio = e.radioId >= 0 ? String.valueOf(e.radioId) : e.callerText().isBlank() ? "-" : e.callerText();
+    }
+
+    /** More became known about a call: if it is the one shown, its radio is brought up to date. */
+    void callUpdated(CallEvent e) {
+        if (e == shown) setRadio(e);
         repaint();
     }
 
@@ -293,7 +368,7 @@ public class ScannerDisplay extends JComponent {
         int w = getWidth(), h = getHeight();
         if (z != 1) { g.scale(z, z); w = (int) Math.round(getWidth() / z); h = (int) Math.round(getHeight() / z); }   // laid out at the logical size
 
-        int pad = 14, meterW = simple ? 0 : Math.min(300, w / 3);
+        int pad = PAD, meterW = simple ? 0 : Math.min(300, w / 3);
         int lcdW = w - pad * (simple ? 2 : 3) - meterW, lcdH = h - pad * 2;
         Color live = (active || hang) ? liveTint : null;
         // Display border colours the rim and its glow. Standard keeps the theme accent. Black and None do not glow.
@@ -329,7 +404,7 @@ public class ScannerDisplay extends JComponent {
         g.drawLine(pad + 14, rule1, pad + lcdW - 14, rule1);
 
         // Buttons stay off the rim. Values sit a fixed gap above the buttons. The name fills the room above that.
-        int buttonTop = embedTouch ? h - TOUCH_RIM - TOUCH_BTN_H : h - 22;
+        int buttonTop = embedTouch ? h - TOUCH_RIM - TOUCH_BTN_H : h - PAD - 8;
         int by = valueBaseline(h);
         buttonTopLogical = embedTouch ? buttonTop : 0;
         // Label ink is 8px and is drawn 14px above the value baseline. The rule stays clear of that ink
@@ -341,7 +416,10 @@ public class ScannerDisplay extends JComponent {
         else main = idleText();
         int regionTop = rule1 + 10;
         int tgInk = 10, minNameGap = 8, minTgGap = 8;
-        int maxNameInk = Math.max(16, rule2 - regionTop - (minNameGap + tgInk + minTgGap));
+        // the voice meter sits between the talkgroup line and the rule, if there is room for it
+        boolean voiceRow = voiceLevel != null && rule2 - regionTop >= 64;
+        int nameBottom = voiceRow ? rule2 - VOICE_H - 9 : rule2;
+        int maxNameInk = Math.max(16, nameBottom - regionTop - (minNameGap + tgInk + minTgGap));
         int widthLimit = Math.max(40, lcdW - 36);
         int size = 84;
         g.setFont(DisplayFont.name(size));
@@ -352,7 +430,7 @@ public class ScannerDisplay extends JComponent {
         }
         main = fit(g, main, widthLimit);
         nameInkH = Math.max(8, nameInk(g, main));
-        int slack = Math.max(0, rule2 - regionTop - nameInkH - minNameGap - tgInk - minTgGap);
+        int slack = Math.max(0, nameBottom - regionTop - nameInkH - minNameGap - tgInk - minTgGap);
         int above = slack * 2 / 3;
         int my = regionTop + above + nameInkH;
         if (active && glow != null) halo(g, main, x0, my, glow, nameColor);
@@ -392,6 +470,7 @@ public class ScannerDisplay extends JComponent {
         String dl = active && db != null ? db.get() : null;
         if (dl != null && !dl.isEmpty()) bx = badge(g, dl, Theme.CYAN, bx, l2y - 13);
 
+        if (voiceRow) paintVoice(g, x0, rule2 - VOICE_H - 7, lcdW - 36, z, th); else voiceTip = null;
         g.setColor(ruleColor(glow));
         g.drawLine(pad + 14, rule2, pad + lcdW - 14, rule2);
         int fw = lcdW - 36, col = fw / 4;
@@ -434,7 +513,7 @@ public class ScannerDisplay extends JComponent {
         double zs = zoom < 0.5 ? 1 : zoom;
         int logicalH = Math.max(1, (int) Math.round(getHeight() / zs));
         int top = buttonRowTop(logicalH);
-        int margin = (int) Math.round(18 * zs);
+        int margin = (int) Math.round((PAD + 4) * zs);
         int bh = (int) Math.round(TOUCH_BTN_H * zs);
         int y = top > 0 ? (int) Math.round(top * zs) : getHeight() - margin - bh;
         int maxY = Math.max(0, getHeight() - margin - bh);
@@ -444,7 +523,7 @@ public class ScannerDisplay extends JComponent {
     }
 
     /** Logical y of the field values' baseline: above the touch buttons, or near the bottom of the glass without them. */
-    int valueBaseline(int logicalH) { return embedTouch ? buttonRowTop(logicalH) - VALUE_GAP : logicalH - 30; }
+    int valueBaseline(int logicalH) { return embedTouch ? buttonRowTop(logicalH) - VALUE_GAP : logicalH - PAD - 16; }
 
     /** Logical y of the touch-button row. 0 when the buttons are not inside the panel. */
     int buttonRowTop(int logicalH) {
@@ -675,7 +754,9 @@ public class ScannerDisplay extends JComponent {
         g.drawString(fit(g, "UNIT / RADIO", Math.max(12, w)), x, y - 14);
         float pt = 16f;
         g.setFont(DisplayFont.ui(pt));
-        while (pt > 12f && g.getFontMetrics().stringWidth(value) > w) g.setFont(DisplayFont.ui(pt -= 0.5f));
+        // a Fusion caller (callsign and the radio's ID) is one long word: rather a little smaller than without its end
+        float least = value.contains("  ID ") ? 9.5f : 12f;
+        while (pt > least && g.getFontMetrics().stringWidth(value) > w) g.setFont(DisplayFont.ui(pt -= 0.5f));
         int p = value.lastIndexOf(" (");
         if (g.getFontMetrics().stringWidth(value) > w && p > 0 && value.endsWith(")")) {
             String id = value.substring(p);

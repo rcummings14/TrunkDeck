@@ -67,7 +67,7 @@ public class MainFrame extends JFrame {
         this.app = app;
         nativeEngine = new p25monitor.nativeengine.NativeEngine(app, new p25monitor.nativeengine.NativeEngine.Listener() {
             public void callStarted(CallEvent e) { SwingUtilities.invokeLater(() -> onEvent(e)); }
-            public void callUpdated(CallEvent e) { SwingUtilities.invokeLater(() -> { monitor.updated(); if (e.ended) monitor.history(e); display.repaint(); }); }
+            public void callUpdated(CallEvent e) { SwingUtilities.invokeLater(() -> { monitor.updated(); if (e.ended) monitor.history(e); display.callUpdated(e); }); }
             public void messages(int n, String last) { SwingUtilities.invokeLater(() -> display.onMessages(n, last)); }
             public void callFollowed(CallEvent e) { SwingUtilities.invokeLater(() -> { showOnDisplay(e); monitor.updated(); }); }
         });
@@ -88,6 +88,7 @@ public class MainFrame extends JFrame {
             long[] q = nativeEngine.speakerQueueStatus();
             return q == null || q[1] < 1500 ? null : "QUEUED +" + Math.round(q[1] / 1000.0) + " s";
         };
+        display.voiceLevel = () -> nativeEngine.isRunning() ? nativeEngine.takeVoiceLevel() : ScannerDisplay.NO_VOICE;
         display.litState = () -> System.currentTimeMillis() < demoUntil ? -1 : nativeEngine.isRunning() ? nativeEngine.displayState() : 0;
         display.controlSignal = () -> nativeEngine.isRunning() ? nativeEngine.controlSignalDb() : Double.NaN;
         display.signalStatus = () -> nativeEngine.isRunning() ? nativeEngine.controlSignalStatus() : null;

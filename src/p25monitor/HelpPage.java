@@ -84,10 +84,11 @@ public class HelpPage extends JPanel {
         java.util.List<p25monitor.sdr.AirspyR2.Info> spies = java.util.List.of();
         try { n = p25monitor.sdr.RtlSdr.list().size(); } catch (Throwable ignored) {}
         try { spies = p25monitor.sdr.AirspyR2.list(); a = spies.size(); } catch (Throwable ignored) {}
-        int o = 0;   // SDRplay / HackRF / LimeSDR / USRP: the last background search (never blocks this page)
-        if (p25monitor.nativeengine.NativeEngine.soapyEnabled(f.app.settings) && p25monitor.sdr.SoapySdr.available()) o = p25monitor.sdr.SoapySdr.lastFound().size();
+        int o = 0, ut = 0;   // SDRplay / HackRF / LimeSDR / USRP: the last background search (never blocks this page)
+        if (p25monitor.nativeengine.NativeEngine.soapyEnabled(f.app.settings) && p25monitor.sdr.SoapySdr.available())
+            for (var i : p25monitor.sdr.SoapySdr.lastFound()) { o++; if (!i.driver.tested()) ut++; }
         String air = a > 0 ? p25monitor.sdr.AirspyR2.describeFound(spies) : "";
-        String found = (a > 0 ? air + (n > 0 ? " + " : "") : "") + (n > 0 ? n + " RTL-SDR dongle(s)" : "") + (o > 0 ? (a > 0 || n > 0 ? " + " : "") + o + " other receiver(s) (untested)" : "");
+        String found = (a > 0 ? air + (n > 0 ? " + " : "") : "") + (n > 0 ? n + " RTL-SDR dongle(s)" : "") + (o > 0 ? (a > 0 || n > 0 ? " + " : "") + o + " other receiver(s)" + (ut == 0 ? "" : ut == o ? " (untested)" : " (" + ut + " untested)") : "");
         set(engineOk, n > 0 || a > 0 || o > 0, "TrunkDeck engine ready: " + found + " found",
                 n == 0 || a > 0 ? "No receiver found - plug in your Airspy R2, Airspy Mini or RTL-SDR (Windows: WinUSB driver via Zadig; Linux: USB rules below)" : "RTL-SDR library could not be loaded - see the Engine page");
         boolean codec = p25monitor.nativeengine.EngineLibs.jmbeReady() || p25monitor.nativeengine.EngineLibs.findJmbe(f.app.profile, f.app.settings.getProperty("native.jmbe", "")) != null;
@@ -131,7 +132,7 @@ public class HelpPage extends JPanel {
             if (p25monitor.nativeengine.NativeEngine.soapyEnabled(f.app.settings)) {
                 try {
                     for (var i : p25monitor.sdr.SoapySdr.list()) t.add(i.tagged());
-                    t.add(""); t.add("SDRplay / HackRF / LimeSDR / USRP (SoapySDR, untested): " + p25monitor.sdr.SoapySdr.libraryInfo());
+                    t.add(""); t.add("SDRplay / HackRF / LimeSDR / USRP (SoapySDR): " + p25monitor.sdr.SoapySdr.libraryInfo());
                     for (String x : p25monitor.sdr.SoapySdr.status()) t.add("  " + x);
                 } catch (Throwable ex) { t.add(""); t.add("SDRplay / HackRF / LimeSDR / USRP: " + ex.getMessage()); }
             }
@@ -156,8 +157,8 @@ public class HelpPage extends JPanel {
                 "<b>RTL-SDR:</b> " +
                 "One dongle decodes the control channel. Every voice call inside its window (about 2 MHz around its centre) is decoded too, all at the same time. " +
                 "A second dongle covers voice channels outside that window: it moves only when it has no call in progress. Set PPM and gain per dongle on the <b>Engine</b> page.<br>" +
-                "<h3 style='color:#00E5FF'>1b. SDRplay, HackRF One, LimeSDR or Ettus USRP <span style='color:#FFB300'>(untested)</span></h3>" +
-                "New in 1.7.0; Windows SDRplay has been verified with an RSP1B, while the other models and drivers remain untested - if something doesn't work, please report it on GitHub Issues (" + p25monitor.sdr.SoapyDriver.ISSUES_URL + ") with Copy diagnostics. " +
+                "<h3 style='color:#00E5FF'>1b. SDRplay, HackRF One, LimeSDR or Ettus USRP</h3>" +
+                "SDRplay is tested. HackRF One, LimeSDR and Ettus USRP are <span style='color:#FFB300'>(untested)</span> - if something doesn't work, please report it on GitHub Issues (" + p25monitor.sdr.SoapyDriver.ISSUES_URL + ") with Copy diagnostics. " +
                 "These receivers work through <b>SoapySDR</b>, which you install yourself (TrunkDeck does not include it; the SDRplay API may not be passed on by anyone but SDRplay). " +
                 "They show up on the <b>Engine</b> page under <i>SDRplay / HackRF / LimeSDR / USRP</i>, wideband like the Airspy (default 10 MS/s, SDRplay 5 MS/s) with a safe default gain. " +
                 "<b>Windows:</b> install <b>PothosSDR</b> (downloads.myriadrf.org/builds/PothosSDR, PothosSDR-2021.07.25-vc16-x64.exe) for SoapySDR. TrunkDeck includes an updated SDRplay module and loads it before any older PothosSDR copy. " +

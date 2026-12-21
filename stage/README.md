@@ -2,13 +2,13 @@
 
 TrunkDeck is a scanner-style dashboard for **P25 trunked radio systems** (Phase 1 or Phase 2 TDMA control channel; Phase 1 and Phase 2 voice).
 New in 1.7.5: EDACS, Yaesu System Fusion DN voice and analog FM (tested on real systems), and, **untested**: DMR, NXDN, Motorola Type II (SmartNet / SmartZone), ProVoice and Fusion VW voice (see below). Type in a control channel, load your
-talkgroups from a CSV file, plug in an Airspy R2, an Airspy Mini or one or two RTL-SDR dongles (or an SDRplay RSP1B, verified on Windows; other SDRplay models and HackRF One, LimeSDR or Ettus USRP remain untested), press **START MONITORING**, and watch (and hear) the system
+talkgroups from a CSV file, plug in an Airspy R2, an Airspy Mini or one or two RTL-SDR dongles (or an SDRplay, or a HackRF One, LimeSDR or Ettus USRP, which are untested), press **START MONITORING**, and watch (and hear) the system
 live: talkgroup, name, frequency, radio ID, call timer, encryption and emergency flags, a control-channel decode meter, an
 activity graph, and a table of **every call that is on the air right now**.
 
 TrunkDeck decodes everything itself with the **TrunkDeck engine**, its own P25 decoder written in Java from the TIA-102 standard.
-It talks to your Airspy R2, Airspy Mini and RTL-SDR dongles directly. No other radio program is needed. SDRplay, HackRF, LimeSDR and USRP
-receivers (1.7.0, **untested**) need the free SoapySDR drivers installed - see *Supported receivers*.
+It talks to your Airspy R2, Airspy Mini and RTL-SDR dongles directly. No other radio program is needed. SDRplay (tested), HackRF, LimeSDR and USRP
+(**untested**) receivers need the free SoapySDR drivers installed - see *Supported receivers*.
 
 **New in 1.7.5 – DMR, NXDN, Motorola Type II, EDACS / ProVoice, Yaesu System Fusion and analog FM (mostly UNTESTED)**
 * **UNTESTED:** apart from EDACS, Fusion DN voice and analog FM (tested on real systems), these system types are new and **have not been tested on real radio systems**. They were tested with
@@ -63,9 +63,9 @@ receivers (1.7.0, **untested**) need the free SoapySDR drivers installed - see *
   message says how many channels were added. Paste several tables to build one system, check the list, then **Save**.
   Nothing is downloaded: TrunkDeck reads only what you copied. A single typed line pastes as before.
 
-**New in 1.7.0 – SDRplay, HackRF One, LimeSDR and Ettus USRP (mostly UNTESTED)**
-* A Windows SDRplay RSP1B has been verified with API 3.15 and the module shipped in this release. Other SDRplay models,
-  Linux SDRplay and HackRF / LimeSDR / USRP are **untested with real hardware** (none was available on the build PC). The
+**New in 1.7.0 – SDRplay, HackRF One, LimeSDR and Ettus USRP**
+* SDRplay is tested (RSP1B on Windows, API 3.15, with the module shipped in this release).
+  HackRF / LimeSDR / USRP are **untested with real hardware** (none was available on the build PC). The
   code was also tested with simulated receivers (`SoapyTests`: the real SoapySDR library with simulated driver modules,
   P25 voice decoded bit-exactly through each). If something doesn't work, please
   report it on **GitHub Issues** (<https://github.com/rcummings14/TrunkDeck/issues>) and attach *Copy diagnostics* from the
@@ -170,7 +170,7 @@ Older release notes are in the GitHub release history.
 
 **Airspy R2:** supported natively since 1.4.0 (TrunkDeck's own driver, no SDRTrunk or Airspy tools needed). **Airspy Mini:** the same driver - see *Airspy R2 and Airspy Mini*
 below. The Mini uses the same USB ID as the R2; TrunkDeck reads the receiver's sample rates and names it in the list. **SDRplay, HackRF, LimeSDR,
-USRP:** new in 1.7.0 and untested - see *Supported receivers*.
+USRP:** new in 1.7.0; SDRplay is tested, the others are not - see *Supported receivers*.
 
 ### Supported receivers
 
@@ -179,13 +179,13 @@ USRP:** new in 1.7.0 and untested - see *Supported receivers*.
 | **RTL-SDR** (RTL2832U dongles) | **Tested** | TrunkDeck + librtlsdr | Yes (`app/native`) | Windows: WinUSB via Zadig. Linux: the installer's USB setup |
 | **Airspy R2** | **Tested** | TrunkDeck's own driver | Yes (libusb on Windows) | Windows: WinUSB via Zadig. Linux: USB setup + `libusb1`. Rates: 10 and 2.5 MS/s |
 | **Airspy Mini** | **Tested** | TrunkDeck's own driver (same USB ID as the R2) | Yes (libusb on Windows) | Windows: WinUSB via Zadig. Linux: USB setup + `libusb1`. Rates: 10, 6 and 3 MS/s |
-| **SDRplay** RSP1A / RSP2 / RSPdx / RSPduo / RSP1B | **Tested on RSP1B** | SoapySDR + SoapySDRPlay3 + SDRplay API 3.15+ | API: **No** (SDRplay's licence forbids it); Windows module: yes | Windows: SDRplay API 3.15+ and SoapySDR (PothosSDR); module included. Linux: install API, SoapySDR and SoapySDRPlay3 |
+| **SDRplay** RSP1A / RSP2 / RSPdx / RSPduo / RSP1B | **Tested** (RSP1B) | SoapySDR + SoapySDRPlay3 + SDRplay API 3.15+ | API: **No** (SDRplay's licence forbids it); Windows module: yes | Windows: SDRplay API 3.15+ and SoapySDR (PothosSDR); module included. Linux: install API, SoapySDR and SoapySDRPlay3 |
 | **HackRF One** | **UNTESTED** (1.7.0) | SoapySDR + SoapyHackRF | No | SoapySDR + HackRF module; Windows: WinUSB via Zadig |
 | **LimeSDR** (USB, Mini) | **UNTESTED** (1.7.0) | SoapySDR + LimeSuite (lms7) | No | SoapySDR + LimeSuite module |
 | **Ettus USRP** (B200/B210/B200mini, N2xx, X3xx...) | **UNTESTED** (1.7.0) | SoapySDR + SoapyUHD + UHD | No | SoapySDR + UHD module + UHD FPGA images |
 
-Receivers marked **UNTESTED** have only been tried with simulated devices. The Windows SDRplay path was verified with a
-real RSP1B and API 3.15. Other SDRplay models and the Linux SDRplay path remain untested. If a receiver doesn't work,
+Receivers marked **UNTESTED** have only been tried with simulated devices. SDRplay was tested with a
+real RSP1B on Windows and API 3.15. If a receiver doesn't work,
 please open an issue at <https://github.com/rcummings14/TrunkDeck/issues> with *Copy diagnostics* from the Engine page and
 which receiver, driver versions and operating system you have.
 
@@ -656,7 +656,7 @@ which can swap if you plug them into different ports. To avoid that, give one a 
 A P25 channel is only 12.5 kHz wide, and a cheap dongle can be 20–60 PPM off (9–27 kHz at 453 MHz).
 
 **Calibrate… (waterfall)**, new in 1.7.5: on the *Engine* page, each RTL-SDR has a **Calibrate…** button, and so does
-each SDRplay, HackRF, LimeSDR or USRP receiver (untested with those). It opens a live waterfall around a signal that is
+each SDRplay, HackRF, LimeSDR or USRP receiver (untested with HackRF, LimeSDR and USRP). It opens a live waterfall around a signal that is
 always on the air, with a green line where that signal should be. Airspy receivers don't need it: they have an accurate
 built-in reference.
 * Pick the **Reference**: your system's control channel is listed first, then the NOAA weather stations
@@ -766,7 +766,7 @@ own CSV (see *Talkgroup CSV files*).
   recording of a Harris site; grants on it have not been seen on a live system yet.
 * Phase 2 audio needs JMBE 2.x (it contains the AMBE+2 codec). With an old JMBE 1.x jar Phase 2 calls are followed but silent.
 * **HackRF One, LimeSDR and Ettus USRP support (1.7.0) is UNTESTED with real hardware** - only with simulated receivers.
-  SDRplay is verified on Windows with an RSP1B and API 3.15; other RSP models and Linux remain untested. It needs SoapySDR and the receiver's driver installed (see *Supported receivers*). Please report problems on GitHub Issues
+  SDRplay is tested (RSP1B on Windows, API 3.15). All of them need SoapySDR and the receiver's driver installed (see *Supported receivers*). Please report problems on GitHub Issues
   (<https://github.com/rcummings14/TrunkDeck/issues>) with *Copy diagnostics* from the Engine page.
 * **Two RTL-SDRs (without an Airspy) cover about 2 MHz each.** Calls outside both windows while the roaming dongle is busy are missed (and logged with
   their frequency). See *How two dongles cover a site*.

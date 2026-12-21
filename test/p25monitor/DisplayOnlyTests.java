@@ -135,8 +135,8 @@ public final class DisplayOnlyTests {
         Rectangle first = DisplayOnly.onScreen(null, new Rectangle(2000, 100, 1200, 800), two);
         check(two[1].contains(first) && first.width == DisplayOnly.DEFAULT_SIZE.width, "first time: on the full window's screen, default size " + first);
         check(DisplayOnly.parse("1,2,3,4").equals(new Rectangle(1, 2, 3, 4)) && DisplayOnly.parse("x") == null && DisplayOnly.parse("1,2,0,4") == null && DisplayOnly.parse(null) == null, "remembered bounds parsed, broken ones ignored");
-        check(Math.abs(DisplayOnly.zoomFor(560, 230) - 1) < 1e-9 && Math.abs(DisplayOnly.zoomFor(1120, 460) - 2) < 1e-9 && DisplayOnly.zoomFor(10, 10) == DisplayOnly.MIN_ZOOM
-                && DisplayOnly.zoomFor(9000, 9000) == DisplayOnly.MAX_ZOOM && DisplayOnly.zoomFor(2000, 230) == 1, "zoom follows the window (1 at 560 x 230, 2 at twice that, limited)");
+        check(Math.abs(DisplayOnly.zoomFor(DisplayOnly.BASE_W, DisplayOnly.BASE_H) - 1) < 1e-9 && Math.abs(DisplayOnly.zoomFor(2 * DisplayOnly.BASE_W, 2 * DisplayOnly.BASE_H) - 2) < 1e-9 && DisplayOnly.zoomFor(10, 10) == DisplayOnly.MIN_ZOOM
+                && DisplayOnly.zoomFor(9000, 9000) == DisplayOnly.MAX_ZOOM && DisplayOnly.zoomFor(2000, DisplayOnly.BASE_H) == 1, "zoom follows the window (1 at the base size, 2 at twice that, limited)");
         Rectangle east = DisplayOnly.resized(new Rectangle(10, 20, 400, 200), 2, 50, 0);
         Rectangle west = DisplayOnly.resized(new Rectangle(10, 20, 400, 200), 1, 40, 0);
         Rectangle minW = DisplayOnly.resized(new Rectangle(10, 20, 400, 200), 1, 500, 0);

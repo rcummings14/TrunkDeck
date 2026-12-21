@@ -34,6 +34,9 @@ public final class AudioOut {
     /** Calls written to the device, each with the System.nanoTime() its first frame is heard (guarded by itself). */
     final ArrayDeque<long[]> toHear = new ArrayDeque<>();
     long hearing;
+    /** For the voice meter, each written frame: when it is heard (System.nanoTime()), its level and its peak as decoded (guarded by itself). */
+    private record Level(long at, float rms, float peak) {}
+    private final ArrayDeque<Level> levels = new ArrayDeque<>();
     public volatile int prebufferMs = 300, maxQueueMs = 1500;
     volatile float volume = 0.8f;
     volatile boolean muted;
@@ -185,6 +188,31 @@ public final class AudioOut {
 
     public boolean isOpen() { return run; }
 
+    private void noteLevel(float[] f, long heard) {
+        double power = 0; float peak = 0;
+        for (float v : f) { power += v * v; peak = Math.max(peak, Math.abs(v)); }
+        Level l = new Level(heard, (float) Math.sqrt(power / f.length), peak);
+        synchronized (levels) { levels.add(l); while (levels.size() > 100) levels.poll(); }   // 2 s; nobody may be looking at the meter
+    }
+
+    /**
+     * The sound heard since the last call: {RMS of its loudest 20 ms, peak}, 0 to 1, as it came out of the voice decoder
+     * (before this computer's volume and mute). The device's own buffer is counted in, so the meter moves with the voice.
+     * Null = nothing new yet.
+     */
+    public float[] takeLevel() {
+        float[] r = null;
+        synchronized (levels) {
+            long now = System.nanoTime();
+            while (!levels.isEmpty() && levels.peek().at - now <= 0) {
+                Level l = levels.poll();
+                if (r == null) r = new float[2];
+                r[0] = Math.max(r[0], l.rms); r[1] = Math.max(r[1], l.peak);
+            }
+        }
+        return r;
+    }
+
     public int queuedMs() { synchronized (q) { return (q.size() + (pending != null ? 1 : 0)) * 20; } }
 
     void loop() {
@@ -223,6 +251,7 @@ public final class AudioOut {
             }
             try {
                 sink.write(b, 0, b.length);
+                noteLevel(f, System.nanoTime() + sink.latencyNanos());
                 if (fid >= 0) {   // this frame is heard from now until the device has played its buffer
                     long now0 = System.nanoTime(), latency = sink.latencyNanos();
                     synchronized (toHear) {

@@ -29,7 +29,7 @@ public final class FusionEngineTests {
     static void run() throws Exception {
         long hz = 147_165_000L;
         YsfSignal.Tx dn = YsfSignal.tx(28, YsfFrame.DT_VD2, 21);
-        dn.source = "KD8ABC"; dn.dest = "ALL"; dn.dgid = 0; dn.uplink = "WV8HC";
+        dn.source = "KD8ABC"; dn.dest = "*****A1b2C"; dn.dgid = 0; dn.uplink = "WV8HC";
         YsfSignal.Tx vw = YsfSignal.tx(21, YsfFrame.DT_VOICE_FR, 22);
         vw.source = "N8FMD"; vw.dgid = 10;
         List<byte[]> frames = new ArrayList<>(YsfSignal.frames(dn));
@@ -100,9 +100,11 @@ public final class FusionEngineTests {
         ne.setFile(file, 0, 0, 0, true);
         ne.start(s, NativeEngine.Mode.FILE);
         Map<String, Long> voice = new HashMap<>();
+        Set<String> viewed = new TreeSet<>();
         try {
             long end = System.currentTimeMillis() + 60_000;
             while (System.currentTimeMillis() < end && !"FILE FINISHED".equals(ne.state)) {
+                for (CallView v : ne.activeCalls()) viewed.add(v.src + "/" + v.caller);
                 synchronized (ne) {
                     ActiveCall c = ne.callMap.get("Y" + hz);
                     if (c != null) voice.merge(c.ev.from, (long) c.voiceMs, Math::max);
@@ -130,6 +132,8 @@ public final class FusionEngineTests {
                 "DN call: " + (first == null ? "none" : first.from + " -> " + first.to + " DG-ID " + first.talkgroup + ", " + first.details));
         check(first != null && first.details.contains("DN") && first.details.contains("WV8HC"), "DN call details name the mode and the repeater: " + (first == null ? "" : first.details));
         check(second != null && second.talkgroup == 10 && second.details.contains("VW"), "VW call: " + (second == null ? "none" : second.from + " DG-ID " + second.talkgroup + ", " + second.details));
+        check(first != null && "KD8ABC  ID A1b2C".equals(first.caller), "the caller is the callsign with the radio's ID: " + (first == null ? "none" : first.caller));
+        check(viewed.contains("0/KD8ABC  ID A1b2C") && viewed.contains("0/N8FMD"), "Active calls and the home-network page get both callers: " + viewed);
         long dnMs = voice.getOrDefault("KD8ABC", 0L), vwMs = voice.getOrDefault("N8FMD", 0L);
         check(dnMs >= 2500, "DN voice reached the call: " + dnMs + " ms of 2800");
         check(vwMs >= 1700, "VW voice reached the call: " + vwMs + " ms of 1920");

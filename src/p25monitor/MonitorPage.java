@@ -229,7 +229,7 @@ public class MonitorPage extends JPanel {
         favBtn.addActionListener(e -> { if (currentTg != null) { ensureListed(currentTg); currentTg.favorite = !currentTg.favorite; changed(); } });
         muteBtn.addActionListener(e -> { if (currentTg != null) { ensureListed(currentTg); currentTg.muted = !currentTg.muted; changed(); } });
         addBtn.addActionListener(e -> { if (currentTg != null) { ensureListed(currentTg); changed(); } });
-        replayBtn.setToolTipText("Play the newest recording of this talkgroup. Pauses if that one is already playing. A live call pauses it.");
+        replayBtn.setToolTipText("Play the newest call of this talkgroup (a recording, or the copy kept in memory). Pauses if that one is already playing. A live call pauses it.");
         replayBtn.addActionListener(e -> { if (currentTg != null) f.recordings.playLatest(currentTg.decimal); });
         AudioPlayer.addListener(this::syncPlayback);
 
@@ -888,7 +888,13 @@ public class MonitorPage extends JPanel {
         String why = RecordingFiles.unavailable(row.e);
         if (why != null) { f.toast(why); return; }
         Path p = RecordingFiles.find(App.recordingSearchDirs(), row.e.timestamp, row.e.talkgroup, row.e.radioId);
-        if (p == null) { f.toast(RecordingFiles.missing(row.e)); return; }
+        if (p == null) {   // not recorded: the copy kept in memory, if it is still there
+            CallMemory.Call m = CallMemory.find(row.e.timestamp, row.e.talkgroup, row.e.radioId);
+            if (m == null) { f.toast(RecordingFiles.missing(row.e) + (CallMemory.enabled() ? "" : " Keeping the last calls in memory is off (Recordings page).")); return; }
+            if (AudioPlayer.same(m.key())) AudioPlayer.togglePause();
+            else f.recordings.playMemory(m, row.tg != null ? row.tg.displayName() : RecordingFiles.title(f.app.current, row.e.talkgroup), RecordingFiles.whenLabel(row.e.timestamp));
+            return;
+        }
         if (AudioPlayer.same(p.toFile())) AudioPlayer.togglePause();
         else {
             String name = row.tg != null ? row.tg.displayName() : RecordingFiles.title(f.app.current, row.e.talkgroup);
@@ -910,8 +916,8 @@ public class MonitorPage extends JPanel {
         logPlay.setIcon(Theme.icon(showPause ? Theme.Glyph.PAUSE : Theme.Glyph.PLAY, 16, Theme.GREEN));
         boolean replayThis = false;
         if (on && currentTg != null) {
-            Path latest = RecordingFiles.latest(App.recordingSearchDirs(), currentTg.decimal);
-            replayThis = latest != null && AudioPlayer.same(latest.toFile());
+            java.io.File latest = RecordingsPage.latestCall(currentTg.decimal);
+            replayThis = latest != null && AudioPlayer.same(latest);
         }
         if (replayThis && !AudioPlayer.paused()) {
             replayBtn.setText("Pause");
@@ -984,7 +990,7 @@ public class MonitorPage extends JPanel {
                 case 1: return e.talkgroup >= 0 ? String.valueOf(e.talkgroup) : "";
                 case 2: return row.tg != null ? (row.tg.favorite ? "\u2605 " : "") + row.tg.displayName() : e.to;
                 case 3: return row.tg != null ? row.tg.category : "";
-                case 4: return e.radioId > 0 && f.app.current != null ? f.app.current.radioLabel(e.radioId) : e.radioId >= 0 ? String.valueOf(e.radioId) : e.from;
+                case 4: return e.radioId > 0 && f.app.current != null ? f.app.current.radioLabel(e.radioId) : e.radioId >= 0 ? String.valueOf(e.radioId) : e.callerText();
                 case 5: return e.frequencyMHz > 0 ? String.format(Locale.ROOT, "%.5f", e.frequencyMHz) : "";
                 case 6: return e.event + (e.timeslot.isBlank() ? "" : " " + e.timeslot);
                 case 7: return e.durationMs > 0 ? String.valueOf(e.durationMs / 1000) : "";
@@ -1010,7 +1016,7 @@ public class MonitorPage extends JPanel {
                 case 5 -> v.state + (v.onSpeaker && !v.audible && !v.state.equals("HANG") ? " (SPEAKER)" : "");
                 case 6 -> String.format("%d:%02d", v.durationMs / 60000, v.durationMs / 1000 % 60);
                 case 7 -> Double.isNaN(v.levelDb) ? "-" : String.format(Locale.ROOT, "%.0f dB", v.levelDb);
-                case 9 -> v.src > 0 ? (f.app.current != null ? f.app.current.radioLabel(v.src) : String.valueOf(v.src)) : "-";
+                case 9 -> v.src > 0 ? (f.app.current != null ? f.app.current.radioLabel(v.src) : String.valueOf(v.src)) : v.caller.isEmpty() ? "-" : v.caller;
                 case 8 -> Double.isNaN(v.bitsPerFrame) ? "-" : String.format(Locale.ROOT, "%.1f", v.bitsPerFrame);
                 default -> "";
             };

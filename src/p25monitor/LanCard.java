@@ -54,7 +54,7 @@ final class LanCard {
         r.id = e.talkgroup;
         r.name = t != null ? t.displayName() : e.talkgroup > 0 ? "TG " + e.talkgroup : "";
         if (e.radioId > 0 && f.app.current != null) r.radio = f.app.current.radioLabel(e.radioId);
-        else r.radio = e.radioId > 0 ? String.valueOf(e.radioId) : "";
+        else r.radio = e.radioId > 0 ? String.valueOf(e.radioId) : e.caller;
         synchronized (recent) {
             recent.addFirst(r);
             while (recent.size() > 8) recent.removeLast();
@@ -415,6 +415,11 @@ final class LanCard {
         return s;
     }
 
+    /** The radio's name or number; on Fusion, where radios have no number, the caller. */
+    static String radioOf(CallView c, RadioSystem sys) {
+        return c.src <= 0 ? c.caller : sys != null ? sys.radioLabel(c.src) : String.valueOf(c.src);
+    }
+
     private void remember(CallView c, RadioSystem sys) {
         Talkgroup t = sys == null ? null : sys.find(c.tg);
         last.any = true;
@@ -424,7 +429,7 @@ final class LanCard {
         last.category = t != null && t.category != null ? t.category : "";
         last.tag = t != null && t.tag != null ? t.tag : "";
         last.radioId = c.src;
-        last.radio = c.src > 0 && sys != null ? sys.radioLabel(c.src) : c.src > 0 ? String.valueOf(c.src) : "";
+        last.radio = radioOf(c, sys);
         last.frequency = c.mhz > 0 ? String.format(java.util.Locale.ROOT, "%.5f", c.mhz) : "";
         last.event = c.state == null ? "" : c.state.toUpperCase();
         last.favorite = t != null && t.favorite;
@@ -440,7 +445,7 @@ final class LanCard {
         s.category = t != null && t.category != null ? t.category : "";
         s.tag = t != null && t.tag != null ? t.tag : "";
         s.radioId = c.src;
-        s.radio = c.src > 0 && sys != null ? sys.radioLabel(c.src) : c.src > 0 ? String.valueOf(c.src) : "";
+        s.radio = radioOf(c, sys);
         s.frequency = c.mhz > 0 ? String.format(java.util.Locale.ROOT, "%.5f", c.mhz) : "";
         s.event = c.state == null ? "" : c.state.toUpperCase();
         s.favorite = t != null && t.favorite;
@@ -461,7 +466,7 @@ final class LanCard {
         a.tg = c.tg;
         a.name = c.alias != null && !c.alias.isBlank() ? c.alias : t != null ? t.displayName() : "TG " + c.tg;
         a.radioId = c.src;
-        a.radio = c.src > 0 && sys != null ? sys.radioLabel(c.src) : c.src > 0 ? String.valueOf(c.src) : "";
+        a.radio = radioOf(c, sys);
         a.state = (c.state == null ? "" : c.state) + (c.onSpeaker && !c.audible && c.state != null && !c.state.equals("HANG") ? " (SPEAKER)" : "");
         a.freq = c.mhz > 0 ? String.format(java.util.Locale.ROOT, "%.5f", c.mhz) + (c.slot > 0 ? " TS" + c.slot : "") : "";
         a.marker = c.onSpeaker ? "\u25b6" : c.recording ? "\u25cf" : "";

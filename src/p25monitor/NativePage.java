@@ -544,7 +544,7 @@ public class NativePage extends JPanel {
         driver.setText((d.isBlank() ? "Driver: " : d + "  |  ") + LibUsb.info());
     }
 
-    // ---------------------------------------------------------------- SDRplay / HackRF / LimeSDR / USRP (SoapySDR, 1.7.0, untested)
+    // ---------------------------------------------------------------- SDRplay / HackRF / LimeSDR / USRP (SoapySDR, 1.7.0)
     private volatile boolean soapySearching;
     private String soapyShownKeys = null;
     private boolean soapyShownSearching;
@@ -575,12 +575,12 @@ public class NativePage extends JPanel {
         return "Drivers: " + String.join("  \u00b7  ", parts) + "  (what to install: Setup & Help)";
     }
 
-    /** SoapySDR receivers: role, sample rate, gain, bias-T (SDRplay), fixed centre and PPM; each tagged "(untested)". */
+    /** SoapySDR receivers: role, sample rate, gain, bias-T (SDRplay), fixed centre and PPM; tagged "(untested)" where that is so. */
     void addSoapyRows(GridBagConstraints g, boolean busy) {
         int y = tunerRows.getComponentCount() + 100;
         g.gridwidth = 4; g.gridx = 0; g.weightx = 1; g.gridy = y++; g.insets = new Insets(12, 2, 0, 6);
-        JLabel h = new JLabel("SDRPLAY / HACKRF / LIMESDR / USRP  (via SoapySDR, " + SoapyDriver.UNTESTED.replaceAll("[()]", "") + ")");
-        h.setToolTipText("New in 1.7.0: these receivers work through SoapySDR, installed separately. Not tested with real hardware yet.");
+        JLabel h = new JLabel("SDRPLAY / HACKRF / LIMESDR / USRP  (via SoapySDR)");
+        h.setToolTipText("These receivers work through SoapySDR, installed separately. SDRplay is tested; HackRF, LimeSDR and USRP are not yet.");
         h.setFont(Theme.mono(Font.BOLD, 10f)); h.setForeground(Theme.DIM);
         tunerRows.add(h, g);
         boolean on = NativeEngine.soapyEnabled(f.app.settings);
@@ -624,11 +624,11 @@ public class NativePage extends JPanel {
             JLabel tag = new JLabel("  " + SoapyDriver.UNTESTED);
             tag.setFont(Theme.ui(Font.BOLD, 12f)); tag.setForeground(Theme.AMBER);
             tag.setToolTipText(SoapyDriver.UNTESTED_NOTE);
-            nameRow.add(n); nameRow.add(tag);
+            nameRow.add(n); if (!d.tested()) nameRow.add(tag);
             JButton cal = new JButton("Calibrate\u2026");
             cal.setFont(Theme.ui(Font.PLAIN, 11f));
             cal.setMargin(new Insets(1, 8, 1, 8));
-            cal.setToolTipText("Set this receiver's PPM with a live waterfall (untested with this receiver). Monitoring pauses while it is open and starts again when you close it.");
+            cal.setToolTipText("Set this receiver's PPM with a live waterfall" + (d.tested() ? "" : " (untested with this receiver)") + ". Monitoring pauses while it is open and starts again when you close it.");
             cal.addActionListener(e -> PpmCalibrator.open(f, PpmCalibrator.soapy(f.app, a), this::rescan));
             nameRow.add(Box.createHorizontalStrut(10)); nameRow.add(cal);
             nameRow.setMinimumSize(new Dimension(70, n.getPreferredSize().height));
@@ -647,7 +647,7 @@ public class NativePage extends JPanel {
             if (!codes.contains(ss.gain)) codes.add(ss.gain);
             for (String c : codes) gain.addItem(d.describeGain(c));
             gain.setSelectedIndex(Math.max(0, codes.indexOf(ss.gain)));
-            gain.setToolTipText("Default is a safe middle setting. Lower it if Diagnostics shows clipping; raise it for weak sites.");
+            gain.setToolTipText("Applies at once, also while monitoring. Default is a safe middle setting. Lower it if Diagnostics shows clipping; raise it for weak sites.");
             JCheckBox bias = new JCheckBox();
             bias.setOpaque(false); bias.setSelected(ss.biasTee); bias.setEnabled(d.hasBiasTee());
             bias.setToolTipText(d.hasBiasTee() ? "Powers an LNA through the antenna jack (RSP1A, RSP2, RSPdx, RSPduo). Off unless you use one." : "Bias-T is not available for this receiver in TrunkDeck.");
@@ -659,13 +659,21 @@ public class NativePage extends JPanel {
             Jargon.explain(ppm, "PPM");
             JTextArea note = Layouts.wrapText("Untested: support for the " + d.product + " is new and was not tried with a real one. If something doesn't work, please report it on GitHub Issues: "
                     + SoapyDriver.ISSUES_URL, Theme.AMBER, Theme.ui(Font.PLAIN, 11f));
-            note.setVisible(!"off".equals(ss.role));
+            note.setVisible(!d.tested() && !"off".equals(ss.role));
             Runnable save = () -> {
+                String was = ss.gain, others = ss.role + "|" + ss.rate + "|" + ss.biasTee + "|" + ss.center + "|" + ss.ppm;
                 ss.role = (String) role.getSelectedItem(); ss.rate = d.rates[Math.max(0, rate.getSelectedIndex())];
                 ss.gain = codes.get(Math.max(0, gain.getSelectedIndex())); ss.biasTee = bias.isSelected(); ss.center = centre.getText().trim(); ss.ppm = (Integer) ppm.getValue();
+                boolean other = !others.equals(ss.role + "|" + ss.rate + "|" + ss.biasTee + "|" + ss.center + "|" + ss.ppm);
                 ss.save(f.app.settings, a.key()); f.app.saveSettings();
-                note.setVisible(!"off".equals(ss.role)); tunerRows.revalidate();
-                if (f.nativeEngine.isRunning()) f.toast(d.product + " settings saved - press STOP / START to apply.");
+                note.setVisible(!d.tested() && !"off".equals(ss.role)); tunerRows.revalidate();
+                boolean live = false;
+                if (!ss.gain.equals(was)) {
+                    try { live = f.nativeEngine.applySoapyGain(a.key(), ss.gain); }
+                    catch (RuntimeException ex) { f.nativeEngine.log(d.product + " gain was not applied: " + ex.getMessage()); }
+                }
+                if (live && !other) f.toast(d.product + " gain applied.");
+                else if (f.nativeEngine.isRunning()) f.toast(d.product + " settings saved - press STOP / START to apply.");
             };
             role.addActionListener(e -> save.run()); rate.addActionListener(e -> save.run()); gain.addActionListener(e -> save.run()); bias.addActionListener(e -> save.run());
             ppm.addChangeListener(e -> save.run());

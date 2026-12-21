@@ -161,6 +161,7 @@ final class EngineDiagnostics {
             v.tg = -1;
             if (v.alias.isEmpty() && c.ev.to != null) v.alias = c.ev.to;
         }
+        if (c.ev != null) v.caller = c.ev.caller;
         v.onSpeaker = c == spk; v.audible = e.speaker.audible(c);
         v.encrypted = c.encrypted; v.emergency = c.emergency; v.slot = c.phase2 && c.slot >= 0 ? c.slot + 1 : 0;
         boolean live = c.vd != null || (c.conventional && c.voiceFrames > 0 && now - c.lastVoice < 1500);

@@ -3,6 +3,8 @@ package p25monitor;
 /** One call or event reported by the engine (shown in the live call log). */
 public class CallEvent {
     public String timestamp = "", protocol = "", event = "", from = "", to = "", channel = "", details = "", eventId = "";
+    /** Fusion: the callsign, and the radio's own ID when it sends one ("KD8ABC  ID A1b2C"). "" on other systems. */
+    public String caller = "";
     public double frequencyMHz;
     public long durationMs;
     /** Average signal level while voice was heard (dB, as in the active calls list), NaN if never measured. */
@@ -32,5 +34,7 @@ public class CallEvent {
         if (!isVoiceCall()) return isEmergency();
         return !background || (isEmergency() && !queue);
     }
+    /** The caller when the radio has no number: a Fusion caller, else {@link #from}. */
+    public String callerText() { return caller.isEmpty() ? from : caller; }
     public boolean isNoTuner() { return event.toLowerCase().contains("no tuner"); }
 }

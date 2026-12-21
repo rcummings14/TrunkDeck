@@ -6,6 +6,8 @@ public final class CallView {
     public int tg;
     /** The radio talking (or the last one), 0 if not known yet. */
     public int src;
+    /** Who is talking when the radio has no number: a Fusion caller ({@link p25monitor.CallEvent#caller}). "" otherwise. */
+    public String caller = "";
     public String alias = "", state = "", tuner = "";
     public double mhz, levelDb = Double.NaN, bitsPerFrame = Double.NaN;
     public long durationMs;
