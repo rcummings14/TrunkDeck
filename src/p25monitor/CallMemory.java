@@ -18,7 +18,7 @@ public final class CallMemory {
     public static final String SETTING = "recordings.memory";
 
     /** One call: its name is what a recording of it would be called, with ".mem" in place of ".mp3". */
-    public record Call(String name, int tg, long at, byte[] pcm16) {
+    public record Call(String name, int tg, long at, long freq, byte[] pcm16) {
         /** Stands for this call in the player, which tells calls apart by file. It is never created on disk. */
         public File key() { return new File(DIR, name); }
         public int rate() { return 8000; }
@@ -44,9 +44,12 @@ public final class CallMemory {
     public static int size() { synchronized (calls) { return calls.size(); } }
 
     /** A finished call, as decoded (before the speaker volume): stamp and names as {@code Recorder.write} uses them. */
-    public static void add(String stamp, int tg, int src, long startMs, byte[] pcm16) {
+    public static void add(String stamp, int tg, int src, long startMs, byte[] pcm16) { add(stamp, tg, src, startMs, pcm16, 0); }
+
+    /** As above, with the call's channel, so a call with no talkgroup (analog FM, Show talkgroups off) can be found by it. */
+    public static void add(String stamp, int tg, int src, long startMs, byte[] pcm16, long freqHz) {
         if (!enabled || pcm16 == null || pcm16.length < 2 || tg < 0) return;
-        Call c = new Call(stamp + "_TrunkDeck_TO_" + tg + (src > 0 ? "_FROM_" + src : "") + ".mem", tg, startMs, pcm16);
+        Call c = new Call(stamp + "_TrunkDeck_TO_" + tg + (src > 0 ? "_FROM_" + src : "") + ".mem", tg, startMs, Math.max(0, freqHz), pcm16);
         synchronized (calls) {
             calls.addLast(c);
             bytes += pcm16.length;
@@ -68,6 +71,41 @@ public final class CallMemory {
             }
         }
         return loose;
+    }
+
+    /** Two frequencies are one channel (within 1 kHz). */
+    public static boolean sameChannel(long a, long b) { return a > 0 && b > 0 && Math.abs(a - b) <= 1000; }
+
+    /**
+     * A call with no talkgroup (analog FM, or a channel with Show talkgroups off), found by its call-log time and channel.
+     * The log shows whole seconds and is stamped as the call starts, so the closest call on that channel within 2 s is it.
+     */
+    public static Call findOnChannel(String timestamp, long freqHz) {
+        if (timestamp == null || timestamp.trim().length() < 19 || freqHz <= 0) return null;
+        long t;
+        try { t = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss").parse(timestamp.trim().substring(0, 19)).getTime() + 500; }
+        catch (java.text.ParseException x) { return null; }
+        Call best = null;
+        synchronized (calls) {
+            for (Call c : calls)
+                if (sameChannel(c.freq, freqHz) && Math.abs(c.at - t) <= 2000 && (best == null || Math.abs(c.at - t) <= Math.abs(best.at - t))) best = c;
+        }
+        return best;
+    }
+
+    /** The newest call kept on this channel, or null. */
+    public static Call latestOnChannel(long freqHz) {
+        synchronized (calls) {
+            for (Iterator<Call> it = calls.descendingIterator(); it.hasNext(); ) { Call c = it.next(); if (sameChannel(c.freq, freqHz)) return c; }
+        }
+        return null;
+    }
+
+    /** The kept call the player knows by this key, or null. */
+    public static Call byKey(File key) {
+        if (key == null) return null;
+        synchronized (calls) { for (Call c : calls) if (c.key().equals(key)) return c; }
+        return null;
     }
 
     /** The newest call kept for this talkgroup, or null. */

@@ -59,6 +59,9 @@ public final class AnalogEngineTests {
         check(c.ended, "squelch close ends the call");
         check(c.voiceMs == 4000 && c.ev.durationMs < 5000, "the logged length is the audio heard (4 s), not 20 ms blocks counted as 180 ms (" + c.ev.durationMs + " ms)");
         check(c.ev.levelDb == -55, "the call log's Level is the average while it was on the air (" + c.ev.levelDb + " dB)");
+        p25monitor.CallMemory.Call kept = p25monitor.CallMemory.findOnChannel(c.ev.timestamp, p25monitor.RecordingFiles.channelHz(c.ev));
+        check(p25monitor.CallMemory.enabled() && kept != null && kept.freq() == f && kept.pcm16().length == 2 * c.pcmLen,
+                "the call kept in memory is found from its call-log row by time and channel (replay)");
         v.onAnalogAudio(f, new float[160]);
         check(ne.callMap.get("A" + f) != null && ne.callMap.get("A" + f) != c, "audio after an end starts a new call");
         v.onAnalogEnd(f);
