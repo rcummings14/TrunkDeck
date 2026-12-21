@@ -33,6 +33,9 @@ final class ActiveCall {
      */
     boolean emergencyPending, leftover;
     boolean encrypted, emergency, phase2, followed, unitToUnit, conventional, patch, eligible, hang, waiting;
+    /** An encrypted call decoded only to read the talking radio's ID (no audio), since {@code peekSince}. */
+    boolean peek;
+    long peekSince;
     volatile boolean ended;
     // voice diagnostics
     long ldus, lostLdus, imbeFrames, imbeBad, imbeRepeat, imbeErrSum, lcMismatch, tdus, ptts = 1, syncBase, nidBadBase, nidOkBase;

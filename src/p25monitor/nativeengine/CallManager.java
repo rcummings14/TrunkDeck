@@ -108,6 +108,16 @@ final class CallManager {
 
     boolean recordAll() { return (e.sys != null && e.sys.recordAll) || Boolean.parseBoolean(e.app.settings.getProperty("native.recordAll", "false")); }
 
+    /**
+     * An encrypted call whose grant names no radio: how long its voice channel is decoded (no audio) to read the talking
+     * radio's ID, and how many such calls at once.
+     */
+    static final long PEEK_MS = 3000;
+    static final int MAX_PEEKS = 2;
+    static final String ENC_SKIP = "encrypted (not decrypted, not followed)";
+    /** Talkgroups whose link control is encrypted too: their radio IDs can't be read, so they are not peeked. */
+    final Set<Integer> lcProtectedTgs = new HashSet<>();
+
     /** Why a call can't / mustn't be followed, or null if it can. */
     String skipReason(ActiveCall c) {
         ListenMode lm = e.app.listenMode();
@@ -118,7 +128,7 @@ final class CallManager {
         if (c.t != null && c.t.muted) return "muted / locked out";
         if (lm == ListenMode.LISTED && c.t == null) return "not in talkgroup list";
         if (lm == ListenMode.FAVORITES && (c.t == null || !c.t.favorite)) return "not a favorite";
-        if (c.encrypted) return "encrypted (not decrypted, not followed)";
+        if (c.encrypted) return ENC_SKIP;
         Long u = e.undecodable.get(c.key());
         if (u != null && System.currentTimeMillis() - u < 30000) return "no Phase " + (c.phase2 ? 2 : 1) + " voice decoded on its channel a moment ago (see Engine diagnostics)";
         return null;
@@ -162,10 +172,52 @@ final class CallManager {
         if (c.freq > 0 && !c.unitToUnit) e.usage.merge(c.freq, c.eligible ? 1.0 : 0.25, Double::sum);
         e.listener.callStarted(ev);
         if (c.eligible) assign(c);
+        else if (ENC_SKIP.equals(why)) peek(c);
+    }
+
+    /**
+     * An encrypted call whose grant named no radio (some systems send 0): its voice channel is decoded for a moment, with
+     * no audio, to read the talking radio's ID from the link control (Phase 1) or MAC (Phase 2), which are sent in the
+     * clear. Only on a tuner already covering the channel (a roaming tuner is never moved or kept busy for it), a few at a
+     * time, and only while the call limit leaves room: a call that can be heard always comes first.
+     */
+    void peek(ActiveCall c) {
+        synchronized (e) {
+            if (c.vd != null || c.ended || c.src > 0 || c.edacs || c.type2 || c.conventional || c.unitToUnit || c.freq <= 0 || lcProtectedTgs.contains(c.tg)) return;
+            int peeking = 0;
+            for (ActiveCall o : e.callMap.values()) if (o.peek && o.vd != null && !o.ended) peeking++;
+            if (peeking >= MAX_PEEKS || decoding() + peeking >= maxCalls()) return;
+            Tuner t = c.phase2 ? e.tdma.tunerFor(c.freq) : null;
+            if (t == null) { t = covering(c.freq); if (t != null && t.role == Tuner.Role.ROAMING) t = null; }
+            if (t == null) return;
+            c.peek = true;
+            c.peekSince = System.currentTimeMillis();
+            e.voice.start(c, t);
+        }
+    }
+
+    /** Stops reading an encrypted call's radio ID: its decoder goes, the call stays (followed from the control channel). */
+    void stopPeek(ActiveCall c, String why) {
+        synchronized (e) {
+            if (!c.peek) return;
+            c.peek = false;
+            c.followed = false;
+            ChannelDecoder v = c.vd;
+            if (v == null || c.ended) return;
+            boolean last = !c.phase2 || e.tdma.detach(c);
+            if (last) v.stopTap();
+            if (c.tuner != null && !c.phase2) c.tuner.decoders.remove(v);
+            c.vd = null;
+            c.tuner = null;
+            c.ev.details = ENC_SKIP.toUpperCase();
+            e.listener.callUpdated(c.ev);
+            if (c.src <= 0) e.log("TG " + c.tg + " (encrypted): no radio ID on its voice channel " + NativeEngine.mhz(c.freq) + " MHz (" + why + ")");
+        }
     }
 
     int callsOn(Tuner t) { int n = 0; for (ActiveCall c : e.callMap.values()) if (c.tuner == t && !c.ended) n++; return n; }
-    int decoding() { int n = 0; for (ActiveCall c : e.callMap.values()) if (c.vd != null && !c.ended) n++; return n; }
+    /** Calls being decoded to be heard (not the encrypted ones only read for their radio ID). */
+    int decoding() { int n = 0; for (ActiveCall c : e.callMap.values()) if (c.vd != null && !c.ended && !c.peek) n++; return n; }
 
     /** The tuner covering f with the channel furthest from its edges, or null. */
     Tuner covering(long f) {
@@ -391,6 +443,7 @@ final class CallManager {
             for (ActiveCall c : e.callMap.values()) if (c.waiting && !c.ended) anyWaiting = true;
             for (ActiveCall c : new ArrayList<>(e.callMap.values())) {
                 if (c.conventional) { if (now - c.lastVoice > 1200) endCall(c, "timeout"); continue; }
+                if (c.peek && c.vd != null && now - c.peekSince > PEEK_MS) { stopPeek(c, "none sent within 3 s"); continue; }
                 if (c.vd != null) {
                     long silent = now - c.lastVoice;
                     if (c.voiceFrames == 0) { if (now - c.followStart > 3500) endCall(c, "no voice decoded"); continue; }

@@ -80,7 +80,7 @@ final class VoiceCallDecoder {
         c.followed = true; c.followStart = now; c.lastVoice = now; c.hang = false; c.waiting = false;
         if (c.imbe == null && !c.phase2) c.imbe = EngineLibs.newImbe();
         c.tuner = t;
-        e.follows++;
+        if (!c.peek) e.follows++;
         if (Boolean.parseBoolean(e.app.settings.getProperty("native.recordIq", "false")) && e.iqRecorded < 5 && !vd.tapping()) {
             try {
                 c.iqFile = App.recordingDir().resolve("iq").resolve(e.fileTs.format(new Date(now)) + "_TrunkDeck_IQ_TG" + c.tg + "_" + c.freq + "Hz_48000sps.wav");
@@ -93,9 +93,10 @@ final class VoiceCallDecoder {
         if (!c.phase2) t.decoders.add(vd);
         int n = e.calls.decoding();
         e.peakConcurrent = Math.max(e.peakConcurrent, n);
-        c.ev.details = "DECODING " + NativeEngine.mhz(c.freq) + " ON T" + t.id + ((c.t != null && c.t.record) || e.calls.recordAll() ? "  REC" : "");
+        c.ev.details = c.peek ? "ENCRYPTED - READING THE RADIO ID ON T" + t.id
+                : "DECODING " + NativeEngine.mhz(c.freq) + " ON T" + t.id + ((c.t != null && c.t.record) || e.calls.recordAll() ? "  REC" : "");
         e.listener.callUpdated(c.ev);
-        e.log("Decoding TG " + c.tg + (c.alias().isEmpty() ? "" : " (" + c.alias() + ")") + " on " + NativeEngine.mhz(c.freq) + " MHz" + (c.phase2 ? " Phase 2 slot " + (c.slot + 1) : "") + ", tuner T" + t.id + " (" + n + " call" + (n == 1 ? "" : "s") + " decoding)");
+        e.log((c.peek ? "Reading the radio ID of encrypted TG " : "Decoding TG ") + c.tg + (c.alias().isEmpty() ? "" : " (" + c.alias() + ")") + " on " + NativeEngine.mhz(c.freq) + " MHz" + (c.phase2 ? " Phase 2 slot " + (c.slot + 1) : "") + ", tuner T" + t.id + " (" + n + " call" + (n == 1 ? "" : "s") + " decoding)");
         e.logTalker(c);
     }
 
@@ -155,6 +156,12 @@ final class VoiceCallDecoder {
         if (c.type2) noteType2Digital(c);
         long now = System.currentTimeMillis();
         c.ldus++;
+        // an encrypted (protected) link control: its talkgroup and radio ID are scrambled, so it is not used
+        if (lc != null && lc.isProtected()) {
+            if (c.peek && e.calls.lcProtectedTgs.add(c.tg)) e.log("TG " + c.tg + ": the system encrypts the link control too, so its radio IDs can't be read");
+            e.calls.stopPeek(c, "link control encrypted");
+            lc = null;
+        }
         acceptAlias(c, c.freq, lc);
         if (lc != null && !c.conventional) e.cc.voiceChannelUpdate(lc);
         if (lc != null && lc.isGroupVoice() && !c.unitToUnit && !c.conventional) {
@@ -179,6 +186,7 @@ final class VoiceCallDecoder {
                 if (c.src > 0) resetP25AliasParts(c);
                 c.src = lc.source(); c.ev.from = String.valueOf(c.src); c.ev.radioId = c.src;
                 publishP25Alias(c); e.listener.callUpdated(c.ev); e.logTalker(c);
+                if (c.peek) { e.calls.stopPeek(c, "radio ID read"); return; }
             }
             if (lc.encrypted()) markEncrypted(c, "LC");
         }
@@ -457,7 +465,10 @@ final class VoiceCallDecoder {
             c.mismatchRun = 0;
         }
         // FFFFFF is "no unit" (MAC_END_PTT carries it), not a talker
-        if (m.source > 0 && m.source != 0xFFFFFF && m.source != c.src) { c.src = m.source; c.ev.from = String.valueOf(c.src); c.ev.radioId = c.src; e.listener.callUpdated(c.ev); e.logTalker(c); }
+        if (m.source > 0 && m.source != 0xFFFFFF && m.source != c.src) {
+            c.src = m.source; c.ev.from = String.valueOf(c.src); c.ev.radioId = c.src; e.listener.callUpdated(c.ev); e.logTalker(c);
+            if (c.peek) { e.calls.stopPeek(c, "radio ID read"); return; }
+        }
         if (m.encrypted()) {
             if (m.alg > 0) c.alg = m.alg;
             markEncrypted(c, m.alg > 0 && m.alg != 0x80 ? String.format("MAC algorithm %02X", m.alg) : "MAC service options");
