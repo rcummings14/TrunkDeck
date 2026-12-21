@@ -20,6 +20,9 @@ public class MonitorPage extends JPanel {
     final JList<Talkgroup> hot = new JList<>(hotModel);
     final JLabel nowLabel = new JLabel("Nothing heard yet");
     Talkgroup currentTg;
+    /** The channel picked when a call with no talkgroup (analog FM, Show talkgroups off) is selected; 0 otherwise. Replay last plays its newest call. */
+    long currentHz;
+    String currentChannel = "";
     final JButton favBtn = MainFrame.button("Favorite", Theme.Glyph.STAR, Theme.AMBER);
     final JButton muteBtn = MainFrame.button("Mute", Theme.Glyph.MUTE, Theme.RED);
     final JButton addBtn = MainFrame.button("Add to list", Theme.Glyph.PLUS, Theme.CYAN);
@@ -161,7 +164,11 @@ public class MonitorPage extends JPanel {
         for (int i = 0; i < widths.length; i++) table.getColumnModel().getColumn(i).setPreferredWidth(widths[i]);
         table.getSelectionModel().addListSelectionListener(e -> {
             int r = table.getSelectedRow();
-            if (r >= 0 && !e.getValueIsAdjusting()) focus(live.rows.get(r).tg);
+            if (r >= 0 && !e.getValueIsAdjusting()) {
+                Row row = live.rows.get(r);
+                if (RecordingFiles.noTalkgroup(row.e)) focusChannel(RecordingFiles.channelHz(row.e), row.e.to);
+                else focus(row.tg);
+            }
         });
         RadioUi.install(f, table, r -> live.rows.get(r).e.radioId);   // right-click: Name this radio...
         table.setToolTipText("Double-click a call to play or pause its recording");
@@ -239,7 +246,7 @@ public class MonitorPage extends JPanel {
         muteBtn.addActionListener(e -> { if (currentTg != null) { ensureListed(currentTg); currentTg.muted = !currentTg.muted; changed(); } });
         addBtn.addActionListener(e -> { if (currentTg != null) { ensureListed(currentTg); changed(); } });
         replayBtn.setToolTipText("Play the newest call of this talkgroup (a recording, or the copy kept in memory). Pauses if that one is already playing. A live call pauses it.");
-        replayBtn.addActionListener(e -> { if (currentTg != null) f.recordings.playLatest(currentTg.decimal); });
+        replayBtn.addActionListener(e -> { if (currentTg != null) f.recordings.playLatest(currentTg.decimal); else if (currentHz > 0) replayChannel(); });
         AudioPlayer.addListener(this::syncPlayback);
 
         JPanel hotCard = MainFrame.card("Hot talkgroups (most recent)");
@@ -393,7 +400,11 @@ public class MonitorPage extends JPanel {
         for (int i = 0; i < aw.length; i++) activeTable.getColumnModel().getColumn(i).setPreferredWidth(aw[i]);
         activeTable.getSelectionModel().addListSelectionListener(e -> {
             int r = activeTable.getSelectedRow();
-            if (r >= 0 && !e.getValueIsAdjusting() && r < activeModel.rows.size()) focus(tgFor(activeModel.rows.get(r).tg));
+            if (r >= 0 && !e.getValueIsAdjusting() && r < activeModel.rows.size()) {
+                var v = activeModel.rows.get(r);
+                if (v.tg < 0) focusChannel(Math.round(v.mhz * 1e6), v.alias);   // analog FM, Show talkgroups off
+                else focus(tgFor(v.tg));
+            }
         });
         JScrollPane asp = new JScrollPane(activeTable);
         asp.setBorder(BorderFactory.createEmptyBorder());
@@ -791,6 +802,7 @@ public class MonitorPage extends JPanel {
 
     void focus(Talkgroup t) {
         currentTg = t;
+        currentHz = 0;
         boolean on = t != null;
         favBtn.setEnabled(on); muteBtn.setEnabled(on); replayBtn.setEnabled(on);
         boolean listed = on && f.app.current != null && f.app.current.find(t.decimal) != null;
@@ -800,6 +812,55 @@ public class MonitorPage extends JPanel {
         muteBtn.setText(t.muted ? "Unmute" : "Mute");
         nowLabel.setText("<html><span style='color:#00E5FF;font-size:15px'>" + esc(t.displayName()) + "</span><br><span style='color:#FFB300'>TG " + esc(t.idText()) +
                 "</span> <span style='color:#7D8FA3'>" + esc(t.category) + (t.tag.isBlank() ? "" : " \u00b7 " + esc(t.tag)) + "</span></html>");
+    }
+
+    /** A call with no talkgroup was selected: Replay last plays the newest call on its channel. */
+    void focusChannel(long hz, String name) {
+        focus(null);
+        if (hz <= 0) return;
+        currentHz = hz;
+        currentChannel = name == null || name.isBlank() ? String.format(Locale.ROOT, "%.5f MHz", hz / 1e6) : name;
+        replayBtn.setEnabled(true);
+        nowLabel.setText("<html><span style='color:#00E5FF;font-size:15px'>" + esc(currentChannel) + "</span><br><span style='color:#FFB300'>"
+                + esc(String.format(Locale.ROOT, "%.5f MHz", hz / 1e6)) + "</span> <span style='color:#7D8FA3'>no talkgroup</span></html>");
+    }
+
+    /** The newest call-log row on this channel that has finished or has its audio kept, or null. */
+    Row newestOnChannel(long hz) {
+        for (Row r : live.rows)
+            if (RecordingFiles.noTalkgroup(r.e) && CallMemory.sameChannel(RecordingFiles.channelHz(r.e), hz)
+                    && (r.e.ended || CallMemory.findOnChannel(r.e.timestamp, hz) != null)) return r;
+        return null;
+    }
+
+    /** Replay last for a channel with no talkgroup. */
+    void replayChannel() {
+        Row r = newestOnChannel(currentHz);
+        if (r != null) { playCall(r); return; }
+        CallMemory.Call m = CallMemory.latestOnChannel(currentHz);
+        if (m != null) {
+            if (AudioPlayer.same(m.key())) AudioPlayer.togglePause();
+            else f.recordings.playMemory(m, currentChannel, null);
+            return;
+        }
+        f.toast("No call on " + currentChannel + " to play yet" + (CallMemory.enabled() ? "." : ". Keeping the last calls in memory is off (Recordings page)."));
+    }
+
+    /** Play or pause a call with no talkgroup: the copy kept in memory (found by its channel), or its recording. */
+    void playChannelCall(Row row) {
+        long hz = RecordingFiles.channelHz(row.e);
+        String name = row.e.to == null || row.e.to.isBlank() ? String.format(Locale.ROOT, "%.5f MHz", hz / 1e6) : row.e.to;
+        String when = RecordingFiles.whenLabel(row.e.timestamp);
+        CallMemory.Call m = CallMemory.findOnChannel(row.e.timestamp, hz);
+        if (m != null) {
+            if (AudioPlayer.same(m.key())) AudioPlayer.togglePause();
+            else f.recordings.playMemory(m, name, when);
+            return;
+        }
+        Path p = RecordingFiles.findNoTalkgroup(App.recordingSearchDirs(), row.e.timestamp);
+        if (p == null) { f.toast(RecordingFiles.missing(row.e) + (CallMemory.enabled() ? "" : " Keeping the last calls in memory is off (Recordings page).")); return; }
+        if (AudioPlayer.same(p.toFile())) AudioPlayer.togglePause();
+        else f.recordings.playFile(p.toFile(), name, when);
     }
 
     Talkgroup tgFor(int tg) {
@@ -1018,6 +1079,7 @@ public class MonitorPage extends JPanel {
     void playCall(Row row) {
         String why = RecordingFiles.unavailable(row.e);
         if (why != null) { f.toast(why); return; }
+        if (RecordingFiles.noTalkgroup(row.e)) { playChannelCall(row); return; }
         Path p = RecordingFiles.find(App.recordingSearchDirs(), row.e.timestamp, row.e.talkgroup, row.e.radioId);
         if (p == null) {   // not recorded: the copy kept in memory, if it is still there
             CallMemory.Call m = CallMemory.find(row.e.timestamp, row.e.talkgroup, row.e.radioId);
@@ -1049,6 +1111,9 @@ public class MonitorPage extends JPanel {
         if (on && currentTg != null) {
             java.io.File latest = RecordingsPage.latestCall(currentTg.decimal);
             replayThis = latest != null && AudioPlayer.same(latest);
+        } else if (on && currentHz > 0) {
+            Row nr = newestOnChannel(currentHz);
+            replayThis = nr != null && RecordingFiles.matchesPlaying(nr.e, AudioPlayer.currentFile());
         }
         if (replayThis && !AudioPlayer.paused()) {
             replayBtn.setText("Pause");

@@ -38,6 +38,7 @@ public final class PlaybackTests {
             pauseAndLive();
             oneAtATime();
             callMemory();
+            noTalkgroup();
             if (GraphicsEnvironmentHeadless()) System.out.println("PlaybackTests window: skipped (needs a display)");
             else window();
         } finally {
@@ -312,6 +313,35 @@ public final class PlaybackTests {
             check(waitFor(() -> f.footer.getText().contains("isn't there"), 2000), "missing file is explained: " + f.footer.getText());
             edt(() -> { f.setSimple(false); f.show("Monitor"); f.monitor.table.setRowSelectionInterval(0, 0); f.monitor.logPlay.doClick(); });
             check(waitFor(() -> f.footer.getText().toLowerCase().contains("no recording"), 2000), "call log says when a call was not saved: " + f.footer.getText());
+            // analog FM (no talkgroup): Play and Replay last use the copy kept in memory, found by its channel
+            CallMemory.setEnabled(true); CallMemory.clear();
+            long at = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss").parse("2026-01-02 03:04:07").getTime() + 50;
+            byte[] fmAudio = tonePcm(8000, 500, 1.5);
+            CallMemory.add("20260102_030407", 0, -1, at, fmAudio, 155_370_000L);
+            CallEvent fm = channelCall("2026-01-02 03:04:07", 155.37, "Fire");
+            fm.ended = true;
+            CallMemory.Call kept = CallMemory.findOnChannel(fm.timestamp, RecordingFiles.channelHz(fm));
+            Runnable prevHook = AudioPlayer.beforeChunk;
+            CountDownLatch release = new CountDownLatch(1);
+            AudioPlayer.beforeChunk = () -> { try { release.await(5, TimeUnit.SECONDS); } catch (InterruptedException ignored) {} };   // hold it while we look
+            try {
+                edt(() -> { f.monitor.add(fm, null, null); f.monitor.table.setRowSelectionInterval(0, 0); });
+                check(f.monitor.replayBtn.isEnabled() && f.monitor.currentHz == 155_370_000L, "selecting an analog call offers Replay last for its channel");
+                edt(() -> f.monitor.logPlay.doClick());
+                check(kept != null && waitFor(() -> AudioPlayer.same(kept.key()) && text(f.monitor.playingLbl).contains("Fire"), 2000),
+                        "call-log Play plays the analog call kept in memory: " + text(f.monitor.playingLbl) + " / " + f.footer.getText());
+                check(waitFor(() -> "Pause".equals(textOfButton(f.monitor.logPlay)), 2000), "its row shows Pause while it plays");
+                edt(AudioPlayer::stop);
+                check(waitFor(() -> !AudioPlayer.active(), 2000), "stopped");
+                edt(() -> f.monitor.replayBtn.doClick());
+                check(waitFor(() -> AudioPlayer.same(kept.key()) && text(f.monitor.playingLbl).contains("Fire"), 2000),
+                        "Replay last plays the newest call on that channel: " + text(f.monitor.playingLbl));
+                check(waitFor(() -> "Pause".equals(textOfButton(f.monitor.replayBtn)), 2000), "Replay last reads Pause while it plays");
+            } finally {
+                release.countDown();
+                edt(AudioPlayer::stop);
+                AudioPlayer.beforeChunk = prevHook;
+            }
             CallEvent enc = call("2026-01-02 03:04:06", 4242, 7, "Encrypted Group Call", "ENCRYPTED", 1000);
             edt(() -> { f.monitor.add(enc, tg, tg); f.monitor.table.setRowSelectionInterval(0, 0); f.monitor.logPlay.doClick(); });
             check(waitFor(() -> f.footer.getText().toLowerCase().contains("encrypted"), 2000), "encrypted call is explained: " + f.footer.getText());
@@ -328,6 +358,43 @@ public final class PlaybackTests {
     static String textOfButton(AbstractButton b) {
         try { String[] t = {""}; edt(() -> t[0] = b.getText()); return t[0]; }
         catch (Exception e) { return ""; }
+    }
+
+    /** A call-log row with no talkgroup: analog FM, or a channel with Show talkgroups off. */
+    static CallEvent channelCall(String ts, double mhz, String name) {
+        CallEvent e = call(ts, -1, -1, "Analog Call", "ANALOG FM", 2000);
+        e.protocol = "Analog FM"; e.frequencyMHz = mhz; e.to = name;
+        return e;
+    }
+
+    static void noTalkgroup() throws Exception {
+        System.out.println("9. calls with no talkgroup (analog FM, Show talkgroups off) play by time and channel");
+        CallMemory.setEnabled(true); CallMemory.clear();
+        java.text.SimpleDateFormat ts = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+        long t0 = ts.parse("2026-12-21 14:05:07").getTime() + 120;   // the call starts a moment into that second
+        byte[] fire = tonePcm(8000, 440, 0.2), disp = tonePcm(8000, 660, 0.2);
+        CallMemory.add("20261221_140507", 0, -1, t0, fire, 155_370_000L);
+        CallMemory.add("20261221_140507", 0, -1, t0 + 300, disp, 155_250_000L);   // another channel, same second
+        CallEvent fireRow = channelCall("2026-12-21 14:05:07", 155.37, "Fire"), dispRow = channelCall("2026-12-21 14:05:07", 155.25, "Dispatch");
+        check(RecordingFiles.noTalkgroup(fireRow) && RecordingFiles.channelHz(fireRow) == 155_370_000L && RecordingFiles.unavailable(fireRow) == null, "a no-talkgroup row is a playable voice call on its channel");
+        CallMemory.Call a = CallMemory.findOnChannel(fireRow.timestamp, RecordingFiles.channelHz(fireRow)), b = CallMemory.findOnChannel(dispRow.timestamp, RecordingFiles.channelHz(dispRow));
+        check(a != null && b != null && a != b && a.pcm16() == fire && b.pcm16() == disp, "two channels in the same second are told apart");
+        check(CallMemory.find(fireRow.timestamp, fireRow.talkgroup, fireRow.radioId) == null, "(the talkgroup lookup alone cannot find it)");
+        check(RecordingFiles.matchesPlaying(fireRow, a.key()) && !RecordingFiles.matchesPlaying(dispRow, a.key()), "only its own row shows it playing");
+        check(CallMemory.findOnChannel("2026-12-21 14:05:08", 155_370_000L) == a, "a log stamp a second later still finds it");
+        check(CallMemory.findOnChannel("2026-12-21 14:05:20", 155_370_000L) == null && CallMemory.findOnChannel(fireRow.timestamp, 155_400_000L) == null, "not another time or another channel");
+        CallMemory.add("20261221_140530", 0, -1, t0 + 23_000, fire, 155_370_000L);
+        check(CallMemory.latestOnChannel(155_370_000L) != a && CallMemory.latestOnChannel(155_370_000L).at() == t0 + 23_000, "newest on a channel");
+        check(CallMemory.byKey(a.key()) == a && CallMemory.byKey(new java.io.File("x.mp3")) == null, "a kept call is found by its player key");
+        // recordings on disk: the name has no channel, so only a lone file in that second is taken
+        Path d = Files.createTempDirectory("td-notg");
+        Path one = d.resolve("20261221_140507_TrunkDeck_TO_0.mp3"); Files.write(one, new byte[100]);
+        check(one.toAbsolutePath().normalize().equals(RecordingFiles.findNoTalkgroup(List.of(d), fireRow.timestamp)), "its recording is found");
+        Files.write(d.resolve("20261221_140507_TrunkDeck_TO_0_2.mp3"), new byte[100]);
+        check(RecordingFiles.findNoTalkgroup(List.of(d), fireRow.timestamp) == null, "two recordings in one second: neither is guessed");
+        Files.write(d.resolve("20261221_140611_TrunkDeck_TO_17.wav"), new byte[100]);
+        check(RecordingFiles.findNoTalkgroup(List.of(d), "2026-12-21 14:06:10") != null, "a channel with Show talkgroups off (its file has the real talkgroup), a second later");
+        CallMemory.clear();
     }
 
     static CallEvent call(String ts, int tg, int radio, String event, String details, long dur) {

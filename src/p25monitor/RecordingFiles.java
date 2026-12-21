@@ -99,6 +99,41 @@ public final class RecordingFiles {
         return null;
     }
 
+    /** A voice call shown with no talkgroup: analog FM, or a P25 / DMR / NXDN channel with Show talkgroups off. */
+    public static boolean noTalkgroup(CallEvent e) { return e != null && e.talkgroup < 0 && e.isVoiceCall(); }
+
+    /** The call's channel in Hz, 0 if not known. */
+    public static long channelHz(CallEvent e) { return e == null || !(e.frequencyMHz > 0) ? 0 : Math.round(e.frequencyMHz * 1e6); }
+
+    /**
+     * The recording of a call with no talkgroup. Its file name has no channel in it, so this is the one recording started
+     * in that second (or the next): null when there is none, or more than one and they cannot be told apart.
+     */
+    public static Path findNoTalkgroup(java.util.List<Path> dirs, String timestamp) {
+        String stamp = fileStamp(timestamp);
+        if (dirs == null || stamp.isEmpty()) return null;
+        java.util.List<String> stamps = new java.util.ArrayList<>(java.util.List.of(stamp));
+        try {
+            java.text.SimpleDateFormat fs = new java.text.SimpleDateFormat("yyyyMMdd_HHmmss");
+            stamps.add(fs.format(new java.util.Date(fs.parse(stamp).getTime() + 1000)));
+        } catch (java.text.ParseException ignored) {}
+        for (String st : stamps) {
+            java.util.Set<Path> found = new java.util.LinkedHashSet<>();
+            for (Path d : dirs) {
+                if (d == null || !Files.isDirectory(d)) continue;
+                try (DirectoryStream<Path> ds = Files.newDirectoryStream(d, st + "_TrunkDeck_TO_*")) {
+                    for (Path p : ds) {
+                        String n = p.getFileName().toString().toLowerCase();
+                        if ((n.endsWith(".mp3") || n.endsWith(".wav")) && Files.isRegularFile(p)) found.add(p.toAbsolutePath().normalize());
+                    }
+                } catch (IOException ignored) {}
+            }
+            if (found.size() == 1) return found.iterator().next();
+            if (found.size() > 1) return null;
+        }
+        return null;
+    }
+
     /** Newest recording of this talkgroup across these folders, or null. */
     public static Path latest(java.util.List<Path> dirs, int tg) {
         Path best = null;
@@ -153,6 +188,12 @@ public final class RecordingFiles {
 
     /** True when the playing file is this call (same second and talkgroup). */
     public static boolean matchesPlaying(CallEvent e, java.io.File playing) {
+        if (playing != null && noTalkgroup(e)) {   // analog FM, Show talkgroups off: by time and channel
+            CallMemory.Call m = CallMemory.byKey(playing);
+            if (m != null) return m == CallMemory.findOnChannel(e.timestamp, channelHz(e));
+            String stamp = fileStamp(e.timestamp);
+            return !stamp.isEmpty() && playing.getName().startsWith(stamp + "_TrunkDeck_TO_");
+        }
         if (e == null || playing == null || e.talkgroup < 0) return false;
         String stamp = fileStamp(e.timestamp);
         if (stamp.isEmpty()) return false;
