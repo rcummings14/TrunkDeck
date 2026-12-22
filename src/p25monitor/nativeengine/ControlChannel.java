@@ -29,6 +29,7 @@ final class ControlChannel {
         else for (long f : e.ccFreqs) if (e.ccTuner.covers(f) || Math.abs(f - e.ccCenter) < e.ccSource.sampleRate() * 0.45 && Math.abs(f - e.ccCenter) >= e.ccTuner.dcGuard) fs.add(f);
         if (fs.isEmpty()) fs.addAll(e.ccGroups.get(e.ccGroup));
         if (e.sys != null && e.sys.dmrTrunk()) {
+            if (e.ccCenter > 0) for (long f : e.dmrListed) if (!fs.contains(f) && e.ccTuner.covers(f)) fs.add(f);
             e.ccDecoders.clear();
             for (long f : fs) e.ccDecoders.add(e.dmrDecoder(e.ccTuner, f));
             return;
@@ -74,6 +75,27 @@ final class ControlChannel {
         }
         e.ccDecoders.clear();
         e.ccDecoders.addAll(list);
+    }
+
+    /**
+     * DMR trunking with numbered channels: the control tuner's centre with these control channels inside and as many of
+     * the numbered channels as fit, since a call is heard only on a channel that is listened to. When the control
+     * channels do not all fit, those of the current group. -1 without numbered channels (or when nothing fits).
+     */
+    long dmrCentre(List<Long> control) {
+        Tuner t = e.ccTuner;
+        if (t == null || e.dmrListed.isEmpty() || control.isEmpty()) return -1;
+        List<Long> all = new ArrayList<>(control);
+        all.addAll(e.dmrListed);
+        // a wideband receiver keeps them in the middle, as it does with control channels alone; a dongle uses its usual plan
+        long c = t.wideband() ? TunerPlanner.planWide(all, Map.of(), List.of(), x -> false, t.halfSpan(), t.dcGuard, 0)
+                : TunerPlanner.plan(all, Map.of(), x -> false, t.halfSpan(), t.dcGuard, 0);
+        if (c > 0) return c;
+        Map<Long, Double> w = new HashMap<>();
+        for (long f : e.dmrListed) w.put(f, 1.0);
+        c = TunerPlanner.plan(control, w, x -> false, t.halfSpan(), t.dcGuard, 0);
+        if (c <= 0 && e.ccGroup < e.ccGroups.size()) c = TunerPlanner.plan(e.ccGroups.get(e.ccGroup), w, x -> false, t.halfSpan(), t.dcGuard, 0);
+        return c;
     }
 
     /** Retunes the control tuner and rebuilds its decoders (control channel, or the conventional channels it covers). */
@@ -375,6 +397,8 @@ final class ControlChannel {
                 Collections.sort(g);
                 long all = TunerPlanner.plan(g, Map.of(), x -> false, e.ccTuner.halfSpan(), e.ccTuner.dcGuard, 0);
                 target = all > 0 ? all : TunerPlanner.plan(List.of(f), Map.of(), x -> false, e.ccTuner.halfSpan(), e.ccTuner.dcGuard, 0);
+                long dmr = dmrCentre(all > 0 ? g : List.of(f));
+                if (dmr > 0) target = dmr;
                 what = NativeEngine.mhz(f) + " MHz";
             } else { e.ccGroup = (e.ccGroup + 1) % e.ccGroups.size(); target = NativeEngine.centerFor(e.ccGroups.get(e.ccGroup)); what = "the next control-channel group"; }
             if (target <= 0) return;

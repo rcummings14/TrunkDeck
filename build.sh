@@ -57,6 +57,7 @@ if [ "${1:-}" = "test" ]; then
   "$JAVA" ${TEST_OPTS:-} -cp build/classes${CPS}build/test p25monitor.dmr.DmrDecoderTests   # DMR decoder on test-transmitter signals (both slots, alias, noise, colour code, Tier III grant, AMBE)
   "$JAVA" ${TEST_OPTS:-} -cp build/classes${CPS}build/test${CPS}lib/flatlaf-3.5.4.jar p25monitor.nativeengine.DmrFllTests   # a DMR channel holds its frequency between transmissions; the measured offset is the decoder's
   "$JAVA" -Djava.awt.headless=true -Dtrunkdeck.lib=lib ${TEST_OPTS:-} -cp build/classes${CPS}build/test${CPS}lib/flatlaf-3.5.4.jar p25monitor.nativeengine.XptEngineTests   # Hytera XPT: a roaming tuner moves over the free repeater and hears the call that starts there
+  "$JAVA" -Djava.awt.headless=true -Dtrunkdeck.lib=lib ${TEST_OPTS:-} -cp build/classes${CPS}build/test${CPS}lib/flatlaf-3.5.4.jar p25monitor.nativeengine.DmrNumberedChannelTests   # DMR Tier III on one receiver: calls on numbered channels are heard (#54)
   "$JAVA" ${TEST_OPTS:-} -cp build/classes${CPS}build/test${CPS}lib/flatlaf-3.5.4.jar p25monitor.sdr.IqFileTests   # I/Q recordings: WAV and RF64 (SDR#, SDR++ long recordings)
   "$JAVA" -Djava.awt.headless=true -Dtrunkdeck.lib=lib ${TEST_OPTS:-} -cp build/classes${CPS}build/test${CPS}lib/flatlaf-3.5.4.jar p25monitor.nativeengine.FilePlaybackTests   # an I/Q recording centred on its channel plays (no DC guard for files)
   "$JAVA" ${TEST_OPTS:-} -cp build/classes${CPS}build/test p25monitor.ysf.YsfDecoderTests   # Yaesu System Fusion: FICH, data channel, DN / VW / V/D mode 1 voice, callsigns, noise

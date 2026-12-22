@@ -303,10 +303,8 @@ public final class DmrDecoderTests {
         check("colour code " + ((DmrSignal.CC + 1) % 16) + " ignores a colour code " + DmrSignal.CC + " repeater", rec.frames[1] == 0 && rec.frames[2] == 0);
     }
 
-    /** A Tier III talkgroup voice channel grant CSBK on a control channel becomes a grant with base + LPCN x 12.5 kHz. */
-    static void grantTier3() {
-        System.out.println("stream: Tier III grant");
-        int lpcn = 7, tg = 4321, src = 99;
+    /** A Tier III control channel that keeps granting a call: {@code tg} on channel {@code lpcn}, timeslot 2. */
+    public static int[] tier3Control(int lpcn, int tg, int src, int units) {
         // TS 102 361-4 TV_GRANT: LPCN(12) LCN/timeslot(1) reserved emergency offset, target(24), source(24)
         boolean[] data = new boolean[64];
         DmrBits.write(data, 0, lpcn, 12);
@@ -317,13 +315,20 @@ public final class DmrDecoderTests {
         List<Integer> dib = new ArrayList<>();
         Random r = new Random(3);
         for (int k = 0; k < 300; k++) dib.add(r.nextInt(4));
-        for (int u = 0; u < 40; u++) {
+        for (int u = 0; u < units; u++) {
             int slot = u % 2 == 0 ? 1 : 2;
             for (int d : DmrSignal.dibitsOf(cach(slot, u))) dib.add(d);
             for (int d : DmrSignal.dibitsOf(slot == 1 ? csbk : DmrSignal.idle())) dib.add(d);
         }
         for (int k = 0; k < 300; k++) dib.add(r.nextInt(4));
-        float[][] iq = modulate(dib.stream().mapToInt(Integer::intValue).toArray(), true, 0, 0);
+        return dib.stream().mapToInt(Integer::intValue).toArray();
+    }
+
+    /** A Tier III talkgroup voice channel grant CSBK on a control channel becomes a grant with base + LPCN x 12.5 kHz. */
+    static void grantTier3() {
+        System.out.println("stream: Tier III grant");
+        int lpcn = 7, tg = 4321, src = 99;
+        float[][] iq = modulate(tier3Control(lpcn, tg, src, 40), true, 0, 0);
         List<DmrTrunk.Grant> grants = new ArrayList<>();
         List<String> control = new ArrayList<>();
         DmrDecoder.Listener l = new DmrDecoder.Listener() {

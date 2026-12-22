@@ -66,6 +66,8 @@ On DMR Tier III sites whose grants name a voice channel only by its number, a ch
 
 When you made a system with New system and saved it under its own name, its folder in the systems folder kept the name New_system. The folder now takes the system's name when the system is first saved (with _2, _3 and so on if that name is already used), and the last-used and auto-start settings follow it. Folders of existing systems keep their names. Reported by enforcer52.
 
+DMR trunking with one receiver now listens on the numbered channels too. With a control channel and numbered channels in the list, for example 454.3125, 321=454.0125, 345=454.3125, 369=454.6125, TrunkDeck listened only on the control channel, so calls on the other channels showed in the log with no audio. It now listens on every numbered channel its receiver can cover at once, and tunes so that as many of them as possible fit. When a call is on a channel no receiver can listen to, the engine log says so. Found with a report and engine diagnostics from Enforcer52, thank you for testing.
+
 With the speaker in Queue mode, the display now names only the call you are hearing. Before, a DMR, NXDN, Fusion or analog call that was still waiting its turn took over the display at once, so the name of the last queued call showed while the first was still talking. The name now changes when the next call is heard, in the full window, in Display only and on the home-network page. Reported by enforcer52.
 
 In Display only, the label bar (Full color display, or your own label bar colour) was drawn across the top of the buttons. It now sits behind the field labels.

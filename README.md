@@ -117,6 +117,11 @@ Also in this beta:
   shows the right radios and channel. Reported on the Saskatchewan PPSTN.
 * **Systems page.** On the Systems page, saving a new system, or a system you are not monitoring, no longer
   switches the form back to the system being monitored. The system you saved stays on screen.
+* **DMR trunking with one receiver** (December 22, 2026). With a control channel and numbered channels in the list,
+  for example `454.3125, 321=454.0125, 345=454.3125, 369=454.6125`, TrunkDeck listened only on the control channel, so
+  calls on the other channels showed in the log with no audio. It now listens on every numbered channel its receiver
+  can cover at once. When a call is on a channel no receiver can listen to, the engine log says so. Found with a
+  report and engine diagnostics from enforcer52.
 * **DMR Tier III channel numbers.** On DMR Tier III sites whose grants name a voice channel only by its number, a
   channel missing from the channel list got a frequency guess that was usually wrong, so calls showed their
   talkgroups but had no audio. TrunkDeck now works the missing channel out from the channels that are listed:

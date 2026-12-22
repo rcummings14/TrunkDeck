@@ -183,6 +183,10 @@ public final class NativeEngine {
     Streaming streaming;
     ScheduledExecutorService house;
     List<Long> ccFreqs = new ArrayList<>();
+    /** DMR trunking: the numbered channels ("345=454.3125") that are not control channels too. Calls are heard on them. */
+    List<Long> dmrListed = new ArrayList<>();
+    /** Channels a DMR grant named that no receiver can listen to, already pointed out in the log. */
+    final java.util.Set<Long> dmrFarWarned = ConcurrentHashMap.newKeySet();
     List<List<Long>> ccGroups = new ArrayList<>();
     int ccGroup;
     long lastTsbkAt, startedAt, lastHuntAt, lastCcPlanAt, huntCount, usageDecayAt;
@@ -341,6 +345,8 @@ public final class NativeEngine {
         List<Long> ccs = new ArrayList<>();
         for (double f : s.frequencies()) ccs.add(Math.round(f * 1e6));
         ccFreqs = ccs;
+        dmrListed = new ArrayList<>(); dmrFarWarned.clear();
+        if (s.dmrTrunk()) for (double f : s.nxdnChannels.values()) { long hz = Math.round(f * 1e6); if (hz > 0 && !ccs.contains(hz) && !dmrListed.contains(hz)) dmrListed.add(hz); }
         if (ccs.isEmpty()) throw new IllegalStateException(conventional ? "Enter at least one channel frequency." : "Enter a control channel frequency.");
         if (conventional) { int n = parseNac(s.nac); if (n >= 0) nac = n; }
         int expectedNac = parseNac(s.nac);
@@ -416,7 +422,7 @@ public final class NativeEngine {
             ccCenter = src.centerHz(); ccTuner.center = ccCenter;
             boolean fits = false;
             for (long f : ccs) if (ccTuner.covers(f) || Math.abs(f - ccCenter) < src.sampleRate() * 0.45) fits = true;
-            if (ccCenter <= 0 || !fits) { long c = centerFor(ccGroups.get(0)); if (src.tune(c)) { ccCenter = c; ccTuner.center = c; } }
+            if (ccCenter <= 0 || !fits) { long c = cc.dmrCentre(ccs); if (c <= 0) c = centerFor(ccGroups.get(0)); if (src.tune(c)) { ccCenter = c; ccTuner.center = c; } }
             StringBuilder n = new StringBuilder();
             for (IqSource x : customSources) n.append(n.length() > 0 ? " + " : "").append(x.name());
             log("Custom signal sources: " + n);
@@ -711,6 +717,7 @@ public final class NativeEngine {
                 ccGroup = 0;
                 fixedWideCenter = fixed;
                 long c0 = fixedWideCenter > 0 ? fixedWideCenter : TunerPlanner.planWide(ccs, Map.of(), List.of(), x -> false, ccTuner.halfSpan(), ccTuner.dcGuard, 0);
+                if (fixedWideCenter <= 0 && cc.dmrCentre(ccs) > 0) c0 = cc.dmrCentre(ccs);
                 cc.retuneTo(c0 > 0 ? c0 : centerFor(ccGroups.get(0)), fixedWideCenter > 0 ? "fixed centre from the Engine page" : conventional ? "listening on the saved channels" : "start: covers the control channels; re-centred for the voice band once the site's channel plan is known");
                 log((conventional ? "Tuner T1: " : "Control tuner T1: ") + label + " (" + String.format(Locale.ROOT, "%.1f MS/s", src.sampleRate() / 1e6) + ", wideband: "
                         + (conventional ? "every saved channel in " : "control channel + every voice channel in ")
@@ -719,6 +726,7 @@ public final class NativeEngine {
                 ccGroups = groupChannels(ccs, (long) (2 * ccTuner.halfSpan()));
                 ccGroup = 0;
                 long c0 = TunerPlanner.plan(ccs, Map.of(), x -> false, ccTuner.halfSpan(), ccTuner.dcGuard, 0);
+                if (cc.dmrCentre(ccs) > 0) c0 = cc.dmrCentre(ccs);
                 cc.retuneTo(c0 > 0 ? c0 : centerFor(ccGroups.get(0)), conventional ? "listening on the saved channels" : "start");
                 log((conventional ? "Tuner T1: " : "Control tuner T1: ") + label + " (" + String.format(Locale.ROOT, "%.3f MS/s", src.sampleRate() / 1e6) + ", not a wideband rate: decoded like an RTL dongle)");
             }
@@ -730,6 +738,7 @@ public final class NativeEngine {
             tuners.add(ccTuner);
             ccSource = d;
             long c0 = TunerPlanner.plan(ccs, Map.of(), x -> false, ccTuner.halfSpan(), ccTuner.dcGuard, 0);  // main + alternate if they fit
+            if (cc.dmrCentre(ccs) > 0) c0 = cc.dmrCentre(ccs);
             cc.retuneTo(c0 > 0 ? c0 : centerFor(ccGroups.get(0)), conventional ? "listening on the saved channels" : "start");
             log((conventional ? "Tuner T1: " : "Control tuner T1: ") + ci.label() + " (" + d.tunerName() + ")");
         }
@@ -1494,7 +1503,7 @@ public final class NativeEngine {
     /** Frequency offset of tuner t at f: from a locked decoder on it, else what earlier calls measured (NaN if unknown). */
     /**
      * DMR trunking (untested on air): a DMR call is heard only where a decoder listens, and the control tuner decodes
-     * the listed repeaters inside its window. When a repeater outside it is wanted - one an XPT channel grant or a call
+     * the listed repeaters (control and numbered channels) inside its window. When a repeater outside it is wanted - one an XPT channel grant or a call
      * names, else the XPT free repeater / Capacity Plus rest channel, where the next call starts - a roaming tuner with
      * no call on it moves over it and decodes every listed repeater in its window.
      */
@@ -1515,10 +1524,17 @@ public final class NativeEngine {
         if (target == 0) return;
         Tuner r = null;
         for (Tuner t : tuners) if (t.role == Tuner.Role.ROAMING && calls.callsOn(t) == 0 && now - t.lastRetuneAt > 1000 && (r == null || t.lastRetuneAt < r.lastRetuneAt)) r = t;
-        if (r == null) return;
+        if (r == null) {
+            boolean roaming = false;
+            for (Tuner t : tuners) if (t.role == Tuner.Role.ROAMING) roaming = true;
+            if (!roaming && dmrFarWarned.add(target)) log("DMR: calls on " + mhz(target) + " MHz can't be heard: no receiver is listening there. The control receiver covers "
+                    + (ccTuner == null ? "-" : ccTuner.window()) + (ccTuner != null && ccTuner.covers(target) ? "; add the channel to the list on the Systems page as <number>=" + mhz(target) + "." : "; a second receiver would follow them."));
+            return;
+        }
         final Tuner roamer = r;
         List<Long> listed = new ArrayList<>();
         for (double mhz : sys.frequencies()) listed.add(Math.round(mhz * 1e6));
+        for (long f : dmrListed) if (!listed.contains(f)) listed.add(f);
         Map<Long, Double> weight = new HashMap<>();
         for (long f : listed) weight.put(f, 1.0);
         long centre = TunerPlanner.plan(List.of(target), weight, f -> calls.coveredElsewhere(roamer, f), r.halfSpan(), r.dcGuard, r.center);

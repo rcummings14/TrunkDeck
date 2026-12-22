@@ -35,6 +35,7 @@ public final class XptEngineTests {
     /** One tunable receiver at 480 kHz. It shows each repeater within its window, 100 ms per block, a little faster than live. */
     static final class Rx implements IqSource {
         static final double RATE = 480_000;
+        final double rate;
         final Air air;
         final String name;
         volatile long center;
@@ -42,8 +43,9 @@ public final class XptEngineTests {
         Thread th;
         final Map<Long, double[]> phase = new HashMap<>();
         long pos;   // 48 kHz sample index, the same air time for every receiver
-        Rx(Air air, String name, long center) { this.air = air; this.name = name; this.center = center; }
-        public double sampleRate() { return RATE; }
+        Rx(Air air, String name, long center) { this(air, name, center, RATE); }
+        Rx(Air air, String name, long center, double rate) { this.rate = rate; this.air = air; this.name = name; this.center = center; }
+        public double sampleRate() { return rate; }
         public long centerHz() { return center; }
         public boolean tune(long hz) { center = hz; return true; }
         public String name() { return name; }
@@ -52,7 +54,7 @@ public final class XptEngineTests {
         public void start(IqSource.Listener l) {
             run = true;
             th = new Thread(() -> {
-                final int n48 = 4800, up = 10, n = n48 * up;
+                final int n48 = 4800, up = (int) (rate / 48_000), n = n48 * up;
                 float[] oi = new float[n], oq = new float[n];
                 Random rnd = new Random(name.hashCode());
                 while (run) {
@@ -60,11 +62,11 @@ public final class XptEngineTests {
                     long c = center;
                     for (var en : air.lanes.entrySet()) {
                         long f = en.getKey();
-                        if (Math.abs(f - c) > RATE * 0.45) continue;
+                        if (Math.abs(f - c) > rate * 0.45) continue;
                         float[][] bb = en.getValue();
                         int len = bb[0].length;
                         double[] ph = phase.computeIfAbsent(f, k -> new double[]{1, 0});
-                        double w = 2 * Math.PI * (f - c) / RATE, sr = Math.cos(w), si = Math.sin(w), cr = ph[0], ci = ph[1];
+                        double w = 2 * Math.PI * (f - c) / rate, sr = Math.cos(w), si = Math.sin(w), cr = ph[0], ci = ph[1];
                         int k0 = (int) (pos % len);
                         float pi = bb[0][(k0 + len - 1) % len], pq = bb[1][(k0 + len - 1) % len];
                         for (int k = 0; k < n48; k++) {
