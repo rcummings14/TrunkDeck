@@ -299,7 +299,10 @@ Built by Ray Cummings.
   [NOTICE.txt](NOTICE.txt)), sent real ProVoice frames to check the ProVoice decoder against, and sent the recording
   of a Phase 2 TDMA control channel that TrunkDeck's TDMA control-channel support was built and checked on.
 * **Ed** tested EDACS on a real system and sent the recordings the EDACS fixes were found with.
-* **Tim** ([@Timjnev](https://github.com/Timjnev)): DMR testing and ideas, including the analog Hold / Scan buttons.
+* **Tim** ([@Timjnev](https://github.com/Timjnev)): DMR and P25 conventional testing, bug reports and ideas. The analog
+  Hold / Scan buttons, the profiles in the 1.7.6 beta (more than one window, each with its own setup), and playing back
+  the last 50 calls without recording them were Tim's ideas. Tim also reported that analog FM calls could not be
+  replayed, which is now fixed.
 * **phillydjdan** ([@phillydjdan](https://github.com/phillydjdan)): the Display-Only idea
   ([Discussion #15](https://github.com/rcummings14/TrunkDeck/discussions/15)) and DMR testing.
 * **kd8bxp** ([@kd8bxp](https://github.com/kd8bxp)): SDRplay testing, the auto-start idea and the Linux line-ending catch.
