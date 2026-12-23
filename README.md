@@ -303,6 +303,10 @@ Built by Ray Cummings.
   Hold / Scan buttons, the profiles in the 1.7.6 beta (more than one window, each with its own setup), and playing back
   the last 50 calls without recording them were Tim's ideas. Tim also reported that analog FM calls could not be
   replayed, which is now fixed.
+* **Enforcer52** ([@Enforcer52](https://github.com/Enforcer52)): DMR testing on real systems, with the detailed reports and
+  engine diagnostics behind many of the DMR fixes, including two Tier III problems where calls showed but had no audio.
+  The voice level meter on the display was Enforcer52's idea. Enforcer52 also reported that the display named a queued
+  call while another was still being heard, which is now fixed.
 * **phillydjdan** ([@phillydjdan](https://github.com/phillydjdan)): the Display-Only idea
   ([Discussion #15](https://github.com/rcummings14/TrunkDeck/discussions/15)) and DMR testing.
 * **kd8bxp** ([@kd8bxp](https://github.com/kd8bxp)): SDRplay testing, the auto-start idea and the Linux line-ending catch.
