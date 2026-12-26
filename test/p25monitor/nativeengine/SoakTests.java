@@ -104,6 +104,10 @@ public final class SoakTests {
                 && !clean.contains(":8000") && !clean.contains(System.getProperty("user.home"))
                 && !clean.contains("203.0.113.8") && !clean.contains("C:\\Users\\tim"),
                 "scrubbed: " + clean);
+        DiagLog.hideSerial("1234567890"); DiagLog.hideSerial("0000000000000000 abcd1234ef567890"); DiagLog.hideSerial("7");
+        String radios = DiagLog.scrub("SDRplay Dev0 RSP1B 1234567890: 10.00 MS/s; HackRF One #0 ef567890; TG 107 on 453187500 Hz, radio 1234567, channel 7");
+        check(radios.equals("SDRplay Dev0 RSP1B <serial>: 10.00 MS/s; HackRF One #0 <serial>; TG 107 on 453187500 Hz, radio 1234567, channel 7"),
+                "a serial number without SN is hidden, other numbers stay: " + radios);
         StringBuilder big = new StringBuilder();
         for (int i = 0; i < 80; i++) big.append("x");
         for (int i = 0; i < 12; i++) DiagLog.event("sdr", "RTL-SDR stream event " + i + " " + big);

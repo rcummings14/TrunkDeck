@@ -23,6 +23,9 @@ public final class DiagLog {
     static final Pattern SERIAL = Pattern.compile("(?i)\\bSN\\s+\\S+");
     static final Pattern WIN_PATH = Pattern.compile("[A-Za-z]:\\\\[^\\s]+");
     static final Pattern UNIX_HOME = Pattern.compile("/(?:home|Users|root)/[^\\s]+");
+    static final Pattern WORD = Pattern.compile("[A-Za-z0-9]{6,}");
+    /** Serial numbers of receivers whose driver puts them in the name without "SN" (SDRplay, HackRF, LimeSDR). */
+    private static final java.util.Set<String> SERIALS = java.util.concurrent.ConcurrentHashMap.newKeySet();
     static final Object LOCK = new Object();
     static Path dir;
 
@@ -69,7 +72,19 @@ public final class DiagLog {
         Files.move(cur, dir.resolve("trunkdeck.1.log"), StandardCopyOption.REPLACE_EXISTING);
     }
 
-    /** Drops passwords, keys, URL user-info, home paths and IP addresses. */
+    /** Keeps this serial number out of {@link #scrub}bed text, also where a driver shows only its last part. */
+    public static void hideSerial(String serial) {
+        String k = serial == null ? "" : serial.replaceAll("[^A-Za-z0-9]", "").toLowerCase(java.util.Locale.ROOT);
+        if (k.length() >= 6) SERIALS.add(k);
+    }
+
+    private static boolean isSerial(String word) {
+        String w = word.toLowerCase(java.util.Locale.ROOT);
+        for (String k : SERIALS) if (k.endsWith(w)) return true;
+        return false;
+    }
+
+    /** Drops passwords, keys, URL user-info, receiver serial numbers, home paths and IP addresses. */
     public static String scrub(String s) {
         if (s == null || s.isEmpty()) return "";
         String out = SECRET.matcher(s).replaceAll("$1=<redacted>");
@@ -77,6 +92,7 @@ public final class DiagLog {
         out = IPV4.matcher(out).replaceAll("<ip>");
         out = HOST_PORT.matcher(out).replaceAll("<host>");
         out = SERIAL.matcher(out).replaceAll("SN <serial>");
+        out = WORD.matcher(out).replaceAll(m -> isSerial(m.group()) ? "<serial>" : java.util.regex.Matcher.quoteReplacement(m.group()));
         String home = System.getProperty("user.home", "");
         if (home.length() > 2) out = out.replace(home, "<home>");
         String appdata = System.getenv("APPDATA");

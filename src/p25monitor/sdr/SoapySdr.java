@@ -363,6 +363,7 @@ public final class SoapySdr implements IqSource {
                 info.args.putAll(readKwargs(arr.asSlice(24L * i, 24)));
                 if (info.args.containsKey("driver") && !info.args.get("driver").equalsIgnoreCase(d.key)) continue;
                 info.args.put("driver", d.key);
+                p25monitor.DiagLog.hideSerial(info.serial());
                 out.add(info);
             }
             l.kwargsListClear.invoke(res, count);
