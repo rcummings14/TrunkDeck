@@ -341,6 +341,7 @@ public final class NativeEngine {
         sys = s; mode = m; problem = null;
         callMap.clear(); recentlyEnded.clear(); adjacent.clear(); msgs.clear();
         nac = -1; sysId = -1; rfss = -1; site = -1; wacn = -1; msgTotal = 0; tsbkBad = 0; ccFreqHz = 0;
+        cc.resetRecovery();
         startedAt = System.currentTimeMillis(); lastTsbkAt = 0; lastHuntAt = 0; lastCcPlanAt = startedAt; usageDecayAt = startedAt;
         List<Long> ccs = new ArrayList<>();
         for (double f : s.frequencies()) ccs.add(Math.round(f * 1e6));
@@ -530,6 +531,7 @@ public final class NativeEngine {
             for (ChannelDecoder d : t.decoders) ds.add(d);
             for (ChannelDecoder d : ds) {
                 if (d.locked(now)) { d.syncResets = 0; if ("NO SYNC".equals(problem)) problem = null; continue; }
+                if (idleAlternate(t, d, now)) continue;
                 if (!d.resyncCarrier(now)) continue;
                 if (logSyncReset(d, now)) {
                     String msg = "Tuner T" + t.id + " " + mhz(d.freqHz) + " MHz: signal present, no frame sync - demodulator reset #" + d.syncResetTotal;
@@ -542,6 +544,16 @@ public final class NativeEngine {
                     usb.requestUsbRestart("no frame sync while a signal is present on " + mhz(d.freqHz) + " MHz");
             }
         }
+    }
+
+    /**
+     * A P25 site uses one of its control channels at a time. While one is received, a listed one that is not (often only
+     * the weak edge of its neighbour) is no fault: its decoder and the receiver they share are left alone.
+     */
+    boolean idleAlternate(Tuner t, ChannelDecoder d, long now) {
+        if (t != ccTuner || !cc.p25Trunked() || !ccDecoders.contains(d)) return false;
+        for (ChannelDecoder o : ccDecoders) if (o != d && o.locked(now) && !(o.signalDb < d.signalDb)) return true;
+        return false;
     }
 
     /** Trunked: every reset. Conventional: the first, then at most one line per 10 minutes, so an analog carrier does not fill the log. */
@@ -1611,6 +1623,7 @@ public final class NativeEngine {
             else if (now - lastTsbkAt < 3000) state = "CONTROL CHANNEL LOCKED";
             else if (anyLock) state = "SYNC - NO CONTROL DATA";
             else state = "LOOKING FOR CONTROL CHANNEL";
+            cc.noteRecovered();
             // no control data for 6 s: the site may have moved to its alternate control channel
             if ((mode == Mode.RTL || huntable) && now - Math.max(lastTsbkAt, Math.max(startedAt, lastHuntAt)) > 6000) cc.hunt(now);
             else if (mode == Mode.FILE && !ccTdma && msgTotal == 0 && now - Math.max(startedAt, lastHuntAt) > 6000) cc.fileTdma(now);

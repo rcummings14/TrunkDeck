@@ -375,6 +375,81 @@ final class ControlChannel {
         synchronized (e) { e.lastHuntAt = now; if (!e.ccTdma && autoTdma()) tryTdma(); }
     }
 
+    // ------------------------------------------------------------------ heard but unreadable
+    /** How long a control channel that is heard may stay unreadable before its receiver is restarted, and the least time between two such restarts. */
+    static final long RESTART_AFTER_MS = 30_000, RESTART_GAP_MS = 600_000;
+    private long heardAt, stuckSince, restartedAt, stuckLoggedAt;
+    private int tries;
+    /** This session: decoder rebuilds and receiver restarts for a control channel that was heard but gave no messages. */
+    volatile int rebuilds, restarts;
+
+    void resetRecovery() { heardAt = stuckSince = restartedAt = stuckLoggedAt = 0; tries = rebuilds = restarts = 0; }
+
+    /** A P25 trunked system, whose control channel sends messages all the time. */
+    boolean p25Trunked() {
+        RadioSystem s = e.sys;
+        return !e.conventional && (s == null || !(s.dmrTrunk() || s.type2() || s.edacs() || s.nxdnTrunk() || s.fixedChannels()));
+    }
+
+    /**
+     * Frames still arrive on the control channel but no message in them can be read, and there is no other control
+     * channel to try: this used to last until STOP and START. Its decoder is built anew after 6 s and then every 30 s;
+     * after 30 s the receiver is restarted too, when no call is on it. A weak site can be heard and unreadable for
+     * hours, so the receiver is left alone for 10 minutes after that.
+     *
+     * @return true when this pass is dealt with, false to go on with the usual search
+     */
+    private boolean recover(long now) {
+        if (!p25Trunked() || e.ccTuner == null || e.ccGroups.size() > 1) return false;
+        for (long f : e.ccFreqs) { boolean has = false; for (ChannelDecoder d : e.ccDecoders) if (d.freqHz == f) has = true; if (!has) return false; }
+        boolean heard = false;
+        for (ChannelDecoder d : e.ccDecoders) if (d.p2 == null && now - d.lastFrameAt < 2500) heard = true;
+        if (heard) heardAt = now;
+        if (heardAt == 0 || now - heardAt > 15_000) return false;   // nothing on the air: the usual search
+        long silent = now - Math.max(e.lastTsbkAt, e.startedAt);
+        if (silent >= RESTART_AFTER_MS && (restartedAt == 0 || now - restartedAt >= RESTART_GAP_MS) && e.calls.callsOn(e.ccTuner) == 0
+                && e.ccTuner.src instanceof p25monitor.sdr.IqSource.UsbRestartable usb) {
+            restartedAt = now;
+            restarts++;
+            stuck(now, "still unreadable after " + silent / 1000 + " s: restarting its receiver", true);
+            usb.requestUsbRestart("control channel heard but unreadable for " + silent / 1000 + " s");
+            rebuild();
+            return true;
+        }
+        if (!heard) return false;
+        if (tries++ == 0) stuckSince = now;
+        if (tries % 5 != 1) return !autoTdma();   // Auto goes on trying Phase 1 and TDMA in turn
+        rebuilds++;
+        stuck(now, "is heard but no message can be read: starting its decoder again", tries == 1 && now - stuckLoggedAt >= 60_000);
+        rebuild();
+        return true;
+    }
+
+    private void rebuild() {
+        e.ccTdma = false;
+        buildDecoders(NativeEngine.parseNac(e.sys == null ? "" : e.sys.nac));
+    }
+
+    private void stuck(long now, String what, boolean show) {
+        if (!show) return;
+        stuckLoggedAt = now;
+        String msg = "Control channel " + (e.ccFreqHz > 0 ? NativeEngine.mhz(e.ccFreqHz) + " MHz " : "") + what;
+        e.log(msg);
+        p25monitor.DiagLog.event("cc", msg);
+    }
+
+    /** Messages are read again after {@link #recover} had to act. */
+    void noteRecovered() {
+        synchronized (e) {
+            if (tries == 0 || e.lastTsbkAt <= stuckSince) return;
+            tries = 0;
+            if (stuckLoggedAt < stuckSince) return;   // its start was not logged either
+            String msg = "Control channel " + NativeEngine.mhz(e.ccFreqHz) + " MHz can be read again";
+            e.log(msg);
+            p25monitor.DiagLog.event("cc", msg);
+        }
+    }
+
     /**
      * No control data for 6 s: the site uses one control channel at a time (main or alternate). If a listed control
      * channel has no decoder (it is outside the window), retune so it is covered; otherwise cycle through the groups.
@@ -382,6 +457,7 @@ final class ControlChannel {
     void hunt(long now) {
         synchronized (e) {
             e.lastHuntAt = now;
+            if (recover(now)) return;
             // Auto: a site may send its control channel as Phase 2 TDMA; try that before moving on, then go back to Phase 1
             if (autoTdma()) {
                 e.ccTdma = !e.ccTdma;

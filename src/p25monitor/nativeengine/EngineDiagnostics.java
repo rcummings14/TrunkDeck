@@ -320,6 +320,13 @@ final class EngineDiagnostics {
         long now = System.currentTimeMillis();
         sb.append("State: ").append(e.state()).append('\n');
         sb.append("Problem: ").append(e.problem == null || e.problem.isEmpty() ? "(none)" : e.problem).append('\n');
+        if (!e.conventional && e.sys != null) {
+            sb.append("Control: last message ").append(e.lastTsbkAt <= 0 ? "never" : (now - e.lastTsbkAt) / 1000 + " s ago")
+                    .append(", ").append(e.msgTotal).append(" decoded, ").append(e.tsbkBad).append(" failed CRC");
+            if (e.cc.p25Trunked()) sb.append("; Demodulator setting: ").append("tdma".equalsIgnoreCase(e.sys.nativeModulation) ? ChannelDecoder.Modulation.TDMA : e.modulation())
+                    .append("; heard but unreadable: ").append(e.cc.rebuilds).append(" decoder rebuild(s), ").append(e.cc.restarts).append(" receiver restart(s)");
+            sb.append('\n');
+        }
         java.util.Set<Object> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         for (Tuner t : e.tuners) {
             if (!seen.add(t.src)) continue;

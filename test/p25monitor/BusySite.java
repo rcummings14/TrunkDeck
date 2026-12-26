@@ -238,7 +238,7 @@ public class BusySite {
     }
 
     // ---------------------------------------------------------------- virtual sound card (8 kHz, real-time paced)
-    static final class VirtualSpeaker implements AudioOut.Sink {
+    public static final class VirtualSpeaker implements AudioOut.Sink {
         final ByteArrayOutputStream out = new ByteArrayOutputStream(); long t0, samples;
         public void open(int rate) { t0 = System.nanoTime(); }
         public void write(byte[] b, int off, int len) {
