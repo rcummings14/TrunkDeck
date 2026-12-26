@@ -261,7 +261,7 @@ final class ControlChannel {
             e.calls.newCall(c);
         } else {
             c.lastSeen = now;
-            if (src > 0 && c.src <= 0) { c.src = src; c.ev.from = String.valueOf(src); c.ev.radioId = src; e.listener.callUpdated(c.ev); }
+            if (src > 0 && c.src <= 0) { c.src = src; c.ev.talker(src); e.listener.callUpdated(c.ev); }
             if (!update) { c.encrypted |= Tsbk.encrypted(so); c.emergency |= Tsbk.emergency(so); }
         }
     }
@@ -298,7 +298,9 @@ final class ControlChannel {
                 e.calls.newCall(c);
             } else {
                 c.lastSeen = now;
-                if (src > 0 && c.src <= 0) { c.src = src; c.ev.from = String.valueOf(src); c.ev.radioId = src; e.listener.callUpdated(c.ev); }
+                // analog calls name the radio in the grant only, so a reply on the same channel is read here
+                boolean reply = !update && c.analogVoice && c.src != src;
+                if (src > 0 && (c.src <= 0 || reply)) { c.src = src; c.ev.talker(src); e.listener.callUpdated(c.ev); e.logTalker(c); }
                 if (!update) { c.encrypted |= p25monitor.motorola.Type2Site.encrypted(status); c.emergency |= p25monitor.motorola.Type2Site.emergency(status); }
             }
         }
@@ -330,7 +332,7 @@ final class ControlChannel {
                 e.calls.newCall(c);
             } else {
                 c.lastSeen = now;
-                if (src > 0 && c.src != src) { c.src = src; c.ev.from = String.valueOf(src); c.ev.radioId = src; e.listener.callUpdated(c.ev); }
+                if (src > 0 && c.src != src) { c.src = src; c.ev.talker(src); e.listener.callUpdated(c.ev); }
                 if (emergency && !c.emergencyPending) { c.emergencyPending = true; if (c.voiceFrames > 0) e.calls.confirmEmergency(c); }
             }
         }

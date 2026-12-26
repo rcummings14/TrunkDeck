@@ -36,6 +36,16 @@ public final class CallHistoryTests {
         String line = CallHistory.line(row);
         check(line.startsWith("2026-11-19,16:22:05,\"Example County, North\",P25,2001,\"FIRE \"\"DISPATCH\"\"\",Fire,"), "commas and quotes are quoted for Excel: " + line);
 
+        CallEvent several = new CallEvent();
+        several.event = "Group Call"; several.talkgroup = 2001; several.radioId = 3120;
+        several.talker(3144); several.talker(3001);
+        RadioSystem named = new RadioSystem(); named.name = "Named"; named.radios.setManual(3001, "DISPATCH");
+        String radios = CallHistory.fields(several, t, named)[7];
+        check(radios.equals("3120, 3144, " + named.radioLabel(3001)), "every radio of a call is saved, the last to talk at the end (" + radios + ")");
+        check(CallHistory.fields(several, t, null)[7].equals("3120, 3144, 3001"), "radio numbers without a system");
+        check(CallHistory.line(CallHistory.fields(several, t, null)).contains(",\"3120, 3144, 3001\","), "the radios stay in one CSV cell");
+        check(CallHistory.fields(e, t, s)[7].equals(s.radioLabel(1234567)), "a call with one radio reads as before");
+
         CallEvent analog = new CallEvent(); analog.protocol = "Analog FM"; analog.event = "Analog Call"; analog.to = "Fire"; analog.talkgroup = -1; analog.frequencyMHz = 155.37;
         analog.receivedAt = e.receivedAt;
         String[] af = CallHistory.fields(analog, null, s);

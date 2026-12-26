@@ -72,6 +72,7 @@ window does not hide its dongles. In use means the dongle is actually open.
 
 Also in this beta:
 
+* **Every radio on a call.** A call where several radios talk now lists every one of them in the Radio column of the live call log, the last to talk at the end, for example 3120, 3144, 3001. Before, each radio replaced the one before it, so only the last was left. Point at a long list to see all of it. Export CSV and Save daily history write the same list. On analog Motorola Type II calls, radios that reply on the same channel are now read too.
 * **Live call log.** A muted talkgroup and a locked-out frequency are left out of the live call log. The
   speaker, recordings, and uploads are unchanged. Daily history still records those calls when Save daily
   history is on. Encrypted, unlisted, and other calls stay in the log.

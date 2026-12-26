@@ -1236,7 +1236,7 @@ public class MonitorPage extends JPanel {
                 case 1: return e.talkgroup >= 0 ? String.valueOf(e.talkgroup) : "";
                 case 2: return row.tg != null ? (row.tg.favorite ? "\u2605 " : "") + row.tg.displayName() : e.to;
                 case 3: return row.tg != null ? row.tg.category : "";
-                case 4: return e.radioId > 0 && f.app.current != null ? f.app.current.radioLabel(e.radioId) : e.radioId >= 0 ? String.valueOf(e.radioId) : e.callerText();
+                case 4: return e.radioText(f.app.current, e.callerText());   // every radio of the call, the last to talk at the end
                 case 5: return e.frequencyMHz > 0 ? String.format(Locale.ROOT, "%.5f", e.frequencyMHz) : "";
                 case 6: return e.event + (e.timeslot.isBlank() ? "" : " " + e.timeslot);
                 case 7: return e.durationMs > 0 ? String.valueOf(e.durationMs / 1000) : "";
@@ -1289,6 +1289,8 @@ public class MonitorPage extends JPanel {
             super.getTableCellRendererComponent(t, v, sel, false, r, c);
             Row row = live.rows.get(r);
             setBorder(new EmptyBorder(0, 8, 0, 8));
+            // a long list of radios does not fit the column: pointing at it shows them all
+            setToolTipText(t.convertColumnIndexToModel(c) == 4 && row.e.radios().length > 1 ? "Radios heard, the last to talk at the end: " + v : null);
             boolean playing = RecordingFiles.matchesPlaying(row.e, AudioPlayer.currentFile());
             int style = (c == 2 || playing) ? Font.BOLD : Font.PLAIN;
             float sz = logFontPt;

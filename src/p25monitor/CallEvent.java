@@ -14,6 +14,8 @@ public class CallEvent {
     public int talkgroup = -1;
     public int radioId = -1;
     public String timeslot = "";
+    /** Radios heard before the current one, oldest first. Replaced, never changed in place: the engine writes it, the window reads it. */
+    private volatile int[] earlierRadios = {};
     /** A call that is listed but not the one on the speaker (it may still be decoded and recorded). */
     public boolean background;
     public long receivedAt = System.currentTimeMillis();
@@ -45,5 +47,31 @@ public class CallEvent {
     }
     /** The caller when the radio has no number: a Fusion caller, else {@link #from}. */
     public String callerText() { return caller.isEmpty() ? from : caller; }
+    /** Another radio is talking on this call (0 or less: not known). The ones before it stay in the call's list. */
+    public void talker(int radio) {
+        int before = radioId;
+        if (before > 0 && before != radio) {
+            int[] old = earlierRadios;
+            int[] all = java.util.Arrays.copyOf(old, old.length + 1);
+            all[old.length] = before;
+            earlierRadios = java.util.Arrays.stream(all).distinct().toArray();
+        }
+        from = radio > 0 ? String.valueOf(radio) : "";
+        radioId = radio;
+    }
+    /** Every radio heard on this call, each once, the current one last. */
+    public int[] radios() {
+        int now = radioId;
+        java.util.stream.IntStream earlier = java.util.Arrays.stream(earlierRadios).filter(r -> r != now);
+        return (now > 0 ? java.util.stream.IntStream.concat(earlier, java.util.stream.IntStream.of(now)) : earlier).toArray();
+    }
+    /** The Radio column of the call log and its CSV files: every radio by name or number, or {@code none} without any. */
+    String radioText(RadioSystem s, String none) {
+        int[] all = radios();
+        if (all.length == 0) return radioId >= 0 ? String.valueOf(radioId) : none;
+        java.util.StringJoiner names = new java.util.StringJoiner(", ");
+        for (int r : all) names.add(s != null ? s.radioLabel(r) : String.valueOf(r));
+        return names.toString();
+    }
     public boolean isNoTuner() { return event.toLowerCase().contains("no tuner"); }
 }

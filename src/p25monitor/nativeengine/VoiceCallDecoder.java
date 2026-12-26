@@ -184,7 +184,7 @@ final class VoiceCallDecoder {
             c.mismatchRun = 0;
             if (lc.source() > 0 && lc.source() != c.src) {
                 if (c.src > 0) resetP25AliasParts(c);
-                c.src = lc.source(); c.ev.from = String.valueOf(c.src); c.ev.radioId = c.src;
+                c.src = lc.source(); c.ev.talker(c.src);
                 publishP25Alias(c); e.listener.callUpdated(c.ev); e.logTalker(c);
                 if (c.peek) { e.calls.stopPeek(c, "radio ID read"); return; }
             }
@@ -199,8 +199,7 @@ final class VoiceCallDecoder {
                 if (c.src > 0 && c.src != lc.source()) resetP25AliasParts(c);
                 c.tg = lc.talkgroup();
                 c.src = lc.source();
-                c.ev.from = String.valueOf(c.src);
-                c.ev.radioId = c.src;
+                c.ev.talker(c.src);
             }
             if (named) {
                 // A shared talkgroup (often 1) must not become the call name, or every frequency looks the same.
@@ -283,7 +282,7 @@ final class VoiceCallDecoder {
         if (before.equals(after)) return;
         e.log("Learned P25 over-the-air radio alias " + after + " for radio " + radio);
         if (c == null || c.ended || c.ev == null || (c.src > 0 && c.src != radio)) return;
-        if (c.src <= 0) { c.src = radio; c.ev.from = String.valueOf(radio); c.ev.radioId = radio; }
+        if (c.src <= 0) { c.src = radio; c.ev.talker(radio); }
         c.loggedSrc = -1;
         e.listener.callUpdated(c.ev);
         e.logTalker(c);
@@ -466,7 +465,7 @@ final class VoiceCallDecoder {
         }
         // FFFFFF is "no unit" (MAC_END_PTT carries it), not a talker
         if (m.source > 0 && m.source != 0xFFFFFF && m.source != c.src) {
-            c.src = m.source; c.ev.from = String.valueOf(c.src); c.ev.radioId = c.src; e.listener.callUpdated(c.ev); e.logTalker(c);
+            c.src = m.source; c.ev.talker(c.src); e.listener.callUpdated(c.ev); e.logTalker(c);
             if (c.peek) { e.calls.stopPeek(c, "radio ID read"); return; }
         }
         if (m.encrypted()) {
@@ -596,10 +595,15 @@ final class VoiceCallDecoder {
                 e.log("DMR (untested) " + who + " slot " + slot + " colour code " + color + " on " + NativeEngine.mhz(f) + " MHz");
             } else if (!c.ended && tg > 0 && c.lastLcTg < 0) {
                 c.tg = tg; c.lastLcTg = tg; c.src = src; c.t = e.tg(tg);
-                c.ev.to = String.valueOf(tg); c.ev.talkgroup = tg; c.ev.from = src > 0 ? String.valueOf(src) : ""; c.ev.radioId = src;
+                c.ev.to = String.valueOf(tg); c.ev.talkgroup = tg; c.ev.talker(src);
                 c.ev.event = group ? "Group Call" : "Private Call";
                 if (group && channelNamed()) nameByChannel(c, f);
                 e.listener.callUpdated(c.ev);
+            } else if (!c.ended && src > 0 && src != c.src && tg == c.lastLcTg) {
+                c.src = src;   // the end of the last transmission was not heard, and another radio is talking
+                c.ev.talker(src);
+                e.listener.callUpdated(c.ev);
+                e.logTalker(c);
             }
         }
         if (ambe != null && ambe.length > 0) onVoice(c, codecFrames(ambe), null, null);
@@ -678,7 +682,7 @@ final class VoiceCallDecoder {
             if (c == null || c.ended) c = newNxdnCall(f, tg, src, group);
             else if (c.tg <= 0) {   // started from voice before its header: fill in the IDs now
                 c.tg = tg; c.src = src; c.t = e.tg(tg);
-                c.ev.to = String.valueOf(tg); c.ev.talkgroup = tg; c.ev.from = src > 0 ? String.valueOf(src) : ""; c.ev.radioId = src;
+                c.ev.to = String.valueOf(tg); c.ev.talkgroup = tg; c.ev.talker(src);
                 c.ev.event = group ? "Group Call" : "Private Call";
                 if (group && channelNamed()) nameByChannel(c, f);
                 e.listener.callUpdated(c.ev);

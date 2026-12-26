@@ -30,7 +30,7 @@ public final class CallHistory {
     /** One row: the call as the live log shows it, with the full date. */
     static String[] fields(CallEvent e, Talkgroup t, RadioSystem s) {
         Date d = new Date(e.receivedAt);
-        String radio = e.radioId > 0 && s != null ? s.radioLabel(e.radioId) : e.radioId >= 0 ? String.valueOf(e.radioId) : e.from;
+        String radio = e.radioText(s, e.from);
         return new String[]{
                 new SimpleDateFormat("yyyy-MM-dd").format(d),
                 new SimpleDateFormat("HH:mm:ss").format(d),
