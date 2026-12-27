@@ -725,7 +725,13 @@ final class VoiceCallDecoder {
             c = e.callMap.get("N" + f);
             if (c == null || c.ended) c = newNxdnCall(f, 0, -1, true);   // joined mid-call: the SACCH fills in the IDs
         }
-        if (ambe != null && ambe.length > 0) onVoice(c, codecFrames(ambe), null, null);
+        if (ambe == null || ambe.length == 0) return;
+        boolean first = c.voiceFrames == 0;
+        onVoice(c, codecFrames(ambe), null, null);
+        if (first && c.voiceFrames > 0) synchronized (e) {   // counted on its first voice: a site repeats an assignment nobody talks on
+            e.follows++;
+            e.peakConcurrent = Math.max(e.peakConcurrent, e.calls.hearing(System.currentTimeMillis()));
+        }
     }
 
     /** NXDN transmission release or disconnect, or lost sync. */

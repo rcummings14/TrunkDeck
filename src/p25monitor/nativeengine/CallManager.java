@@ -219,6 +219,13 @@ final class CallManager {
     /** Calls being decoded to be heard (not the encrypted ones only read for their radio ID). */
     int decoding() { int n = 0; for (ActiveCall c : e.callMap.values()) if (c.vd != null && !c.ended && !c.peek) n++; return n; }
 
+    /** {@link #decoding} and the NXDN calls with voice now: those have no decoder of their own, they share their channel's. */
+    int hearing(long now) {
+        int n = decoding();
+        for (ActiveCall c : e.callMap.values()) if (c.vd == null && !c.ended && c.voiceFrames > 0 && now - c.lastVoice < 1500 && c.ev != null && "NXDN".equals(c.ev.protocol)) n++;
+        return n;
+    }
+
     /** The tuner covering f with the channel furthest from its edges, or null. */
     Tuner covering(long f) {
         Tuner best = null; double bestMargin = -1;
@@ -282,6 +289,7 @@ final class CallManager {
         if (active > 0) { e.log("Refusing to retune T" + r.id + ": " + active + " active call(s) on it"); return false; }
         if (!r.src.tune(center)) return false;
         r.center = center; r.retunes++; r.lastRetuneAt = System.currentTimeMillis();
+        e.nxdnDrop(r);
         e.retunes++;
         int ch = 0; for (long f : e.usage.keySet()) if (r.covers(f)) ch++;
         e.log("Voice tuner T" + r.id + " -> " + r.window() + " for " + why + " (covers " + ch + " of " + e.usage.size() + " channels seen so far)");

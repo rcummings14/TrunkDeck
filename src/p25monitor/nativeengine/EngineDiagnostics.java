@@ -98,7 +98,7 @@ final class EngineDiagnostics {
         List<ActiveCall> cs = new ArrayList<>(e.callMap.values());
         cs.sort(Comparator.comparingLong(c -> c.start));
         for (ActiveCall c : cs) if (!c.ended && c.eligible) r.add(new String[]{"Call TG " + c.tg, callLine(c, now)});
-        r.add(new String[]{"Concurrent calls", e.calls.decoding() + " decoding now, peak " + e.peakConcurrent + " (limit " + e.calls.maxCalls() + "), " + e.follows + " calls decoded this session (" + e.phase2Calls + " Phase 2 slots)"});
+        r.add(new String[]{"Concurrent calls", e.calls.hearing(System.currentTimeMillis()) + " decoding now, peak " + e.peakConcurrent + " (limit " + e.calls.maxCalls() + "), " + e.follows + " calls decoded this session (" + e.phase2Calls + " Phase 2 slots)"});
         long tot = e.missed.values().stream().mapToLong(Long::longValue).sum();
         r.add(new String[]{"Missed calls", (tot == 0 ? "none" : tot + " (" + e.missed.entrySet().stream().map(x -> x.getValue() + " " + x.getKey()).reduce((a, b) -> a + ", " + b).orElse("") + ")" + (e.missedRecent.isEmpty() ? "" : "  | last: " + e.missedRecent.peekLast()))
                 + (e.emptyGrants == 0 ? "" : "  | " + e.emptyGrants + " EDACS grants with nothing transmitted (not counted)")});

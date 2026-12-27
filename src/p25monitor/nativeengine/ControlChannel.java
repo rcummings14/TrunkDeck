@@ -109,6 +109,7 @@ final class ControlChannel {
         var tap = e.retuneTap; if (tap != null) tap.accept(new long[]{t.id, e.calls.callsOn(t), c});
         e.ccCenter = c; t.center = c;
         t.retunes++; t.lastRetuneAt = System.currentTimeMillis();
+        e.nxdnDrop(t);
         e.log((e.conventional ? "Tuner T" + t.id : "Control tuner T1") + " -> " + t.window() + " (" + why + ")");
         if (e.sys == null) return;
         if (e.conventional) e.installParked(t, e.covered(t));
@@ -450,12 +451,22 @@ final class ControlChannel {
         }
     }
 
+    /** Since when the search has waited for NXDN calls on the control tuner to end, 0 when it is not waiting. */
+    private long nxdnHeldAt;
+
     /**
      * No control data for 6 s: the site uses one control channel at a time (main or alternate). If a listed control
      * channel has no decoder (it is outside the window), retune so it is covered; otherwise cycle through the groups.
      */
     void hunt(long now) {
         synchronized (e) {
+            if (e.nxdnTalking(now)) {
+                // looked at again in 6 s; after a minute of traffic, at every pass, so the first pause is used
+                if (nxdnHeldAt == 0) nxdnHeldAt = now;
+                if (now - nxdnHeldAt < 60_000) e.lastHuntAt = now;
+                return;
+            }
+            nxdnHeldAt = 0;
             e.lastHuntAt = now;
             if (recover(now)) return;
             // Auto: a site may send its control channel as Phase 2 TDMA; try that before moving on, then go back to Phase 1

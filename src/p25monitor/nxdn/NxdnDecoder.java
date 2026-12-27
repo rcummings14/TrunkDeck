@@ -47,6 +47,8 @@ public final class NxdnDecoder {
         void release(NxdnMessage m);
         /** Every decoded layer 3 message, for the message log. */
         void message(NxdnMessage m, String text);
+        /** A control channel message that failed its CRC while the channel was in sync. */
+        default void controlError() {}
     }
 
     public static final int FS = 48000;
@@ -99,7 +101,12 @@ public final class NxdnDecoder {
     // ------------------------------------------------------------------ decoded messages -> listener events
 
     private void onMessage(Lane lane, IMessage m) {
-        if (m == null || !m.isValid()) return;
+        if (m == null) return;
+        if (!m.isValid()) {
+            if (owner == lane && synced() && m instanceof NXDNLayer3Message bad && bad.getLICH() != null
+                    && bad.getLICH().getRFChannel() == RFChannel.RCCH) out.controlError();
+            return;
+        }
         // A CRC-good SACCH fragment keeps the owner synced through a long call; it does not claim the channel.
         if (m instanceof SACCHFragment) { if (owner == lane) lane.lastValid = samples; return; }
         boolean voice = m instanceof Audio;

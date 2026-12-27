@@ -1105,7 +1105,7 @@ public final class NativeEngine {
     // ------------------------------------------------------------------ NXDN (untested on air)
     /** Type-C site state (channel access information). Null unless the system is NXDN trunked. */
     p25monitor.nxdn.NxdnSite nxdnSite;
-    /** NXDN voice channels opened on the control tuner for assignments, by downlink Hz. */
+    /** NXDN voice channels opened for assignments, on the control tuner or a roaming one, by downlink Hz. */
     final Map<Long, ChannelDecoder> nxdnVoice = new ConcurrentHashMap<>();
     /** Last time each NXDN warning was logged, so a repeating assignment does not flood the log. */
     final Map<String, Long> nxdnLogged = new ConcurrentHashMap<>();
@@ -1117,10 +1117,11 @@ public final class NativeEngine {
         d.nxdn = new p25monitor.nxdn.NxdnDecoder(new p25monitor.nxdn.NxdnDecoder.Listener() {
             public void call(p25monitor.nxdn.NxdnMessage m, boolean control) {
                 d.lastFrameAt = System.currentTimeMillis();
-                if (control) onNxdnAssignment(freq, m); else voice.onNxdnCall(freq, m);
+                if (control) onNxdnAssignment(freq, m); else if (!nxdnElsewhere(freq, d)) voice.onNxdnCall(freq, m);
             }
-            public void voice(byte[][] frames) { d.lastFrameAt = System.currentTimeMillis(); voice.onNxdnVoice(freq, frames); }
-            public void release(p25monitor.nxdn.NxdnMessage m) { voice.onNxdnEnd(freq); }
+            public void voice(byte[][] frames) { d.lastFrameAt = System.currentTimeMillis(); if (!nxdnElsewhere(freq, d)) voice.onNxdnVoice(freq, frames); }
+            public void release(p25monitor.nxdn.NxdnMessage m) { if (!nxdnElsewhere(freq, d)) voice.onNxdnEnd(freq); }
+            public void controlError() { tsbkBad++; }
             public void message(p25monitor.nxdn.NxdnMessage m, String text) {
                 if (!m.control) return;
                 if (nxdnSite != null) nxdnSite.onMessage(m);
@@ -1159,24 +1160,83 @@ public final class NativeEngine {
                     + (nxdnSite != null && nxdnSite.dfaKnown() ? "" : " (the site uses channel numbers; add \"nxdnChannels=" + m.channel() + "=<MHz>\" to the system file)"));
             return;
         }
-        if (hz == cc) { voice.onNxdnCall(hz, m); return; }
-        Tuner t = ccTuner;
-        if (t == null || !t.covers(hz)) { nxdnWarn("far" + hz, now, "NXDN TG " + m.destination() + " on " + mhz(hz) + " MHz is outside the control receiver's bandwidth - not followed"); return; }
-        ChannelDecoder d = nxdnVoice.get(hz);
-        if (d == null || !t.decoders.contains(d)) {
-            d = nxdnDecoder(t, hz);
-            nxdnVoice.put(hz, d);
-            t.decoders.add(d);
+        synchronized (this) {
+            Long before = nxdnLogged.put("use" + hz + "/" + m.destination(), now);
+            if (before == null || now - before > 3000) usage.merge(hz, 1.0, Double::sum);   // the site repeats an assignment all through its call
+            // a listed control channel has a decoder already; a second one would play the same voice twice
+            for (ChannelDecoder d : ccDecoders) if (d.freqHz == hz) { voice.onNxdnCall(hz, m); return; }
+            ChannelDecoder d = nxdnVoice.get(hz);
+            boolean fed = false;   // one that failed was taken off its tuner
+            if (d != null) for (Tuner t : tuners) if (t.decoders.contains(d)) fed = true;
+            if (!fed) {
+                Tuner t = nxdnTuner(hz, m, now);
+                if (t == null) return;
+                d = nxdnDecoder(t, hz);
+                nxdnVoice.put(hz, d);
+                t.decoders.add(d);
+            }
+            d.lastFrameAt = Math.max(d.lastFrameAt, now);
+            voice.onNxdnCall(hz, m);
         }
-        d.lastFrameAt = Math.max(d.lastFrameAt, now);
-        voice.onNxdnCall(hz, m);
     }
 
-    void nxdnWarn(String key, long now, String text) {
+    /**
+     * The receiver for an assigned channel: the control receiver, another one already covering it, or a free roaming
+     * one, which is moved there. Null when there is none, or the talkgroup is not listened to and one would have to move.
+     */
+    private Tuner nxdnTuner(long hz, p25monitor.nxdn.NxdnMessage m, long now) {
+        if (ccTuner != null && ccTuner.covers(hz)) return ccTuner;
+        Tuner t = calls.covering(hz);
+        if (t != null) return t;
+        ActiveCall c = new ActiveCall();
+        c.freq = hz; c.tg = m.destination(); c.src = m.source(); c.start = now;
+        c.t = m.group() ? tg(c.tg) : null;
+        if (m.group() && CallManager.blockedBySettings(calls.skipReason(c))) return null;
+        Tuner r = null;
+        for (Tuner x : tuners) {
+            if (x.role != Tuner.Role.ROAMING || calls.callsOn(x) > 0) continue;
+            boolean busy = false;   // between two transmissions of a conversation
+            for (ChannelDecoder d : nxdnVoice.values()) if (d.nxdn.synced() && x.decoders.contains(d)) busy = true;
+            if (!busy && (r == null || x.lastRetuneAt < r.lastRetuneAt)) r = x;
+        }
+        if (r != null) {
+            long centre = calls.planRoamer(r, c);
+            if (centre > 0 && calls.retuneRoamer(r, centre, "NXDN TG " + c.tg + " on " + mhz(hz)) && r.covers(hz)) return r;
+        }
+        if (nxdnWarn("far" + hz + "/" + c.tg, now, "NXDN TG " + c.tg + " on " + mhz(hz) + " MHz is outside the control receiver's bandwidth and "
+                + (tuners.size() > 1 ? "no other receiver is free" : "there is no second receiver") + " - not followed"))
+            calls.countMissed("out of tuner range", c);
+        return null;
+    }
+
+    /** A tuner has moved: its NXDN voice-channel decoders are set up for the old centre. */
+    void nxdnDrop(Tuner t) {
+        for (var en : nxdnVoice.entrySet()) if (t.decoders.remove(en.getValue())) nxdnVoice.remove(en.getKey(), en.getValue());
+    }
+
+    /** NXDN trunking: a call that can be heard is on the control tuner, so moving it would cut the call off. */
+    boolean nxdnTalking(long now) {
+        if (sys == null || !sys.nxdnTrunk()) return false;
+        for (var en : callMap.entrySet()) {
+            ActiveCall c = en.getValue();
+            if (en.getKey().startsWith("N") && c.tuner == ccTuner && !c.ended && !c.encrypted && c.voiceFrames > 0 && now - c.lastVoice < 1200) return true;
+        }
+        return false;
+    }
+
+    /** Another decoder, opened for an assignment on this frequency, is the one its calls come from. */
+    private boolean nxdnElsewhere(long f, ChannelDecoder self) {
+        ChannelDecoder v = nxdnVoice.get(f);
+        return v != null && v != self && v.nxdn.synced();
+    }
+
+    /** Logs a repeating warning at most every 30 s; true when it did. */
+    boolean nxdnWarn(String key, long now, String text) {
         Long at = nxdnLogged.get(key);
-        if (at != null && now - at < 30_000) return;
+        if (at != null && now - at < 30_000) return false;
         nxdnLogged.put(key, now);
         log(text);
+        return true;
     }
 
     /** Closes NXDN voice-channel decoders 4 s after their last frame or assignment. */
@@ -1203,6 +1263,8 @@ public final class NativeEngine {
     }
 
     Tuner tunerFor(long f) {
+        ChannelDecoder nx = nxdnVoice.get(f);
+        if (nx != null) for (Tuner t : tuners) if (t.decoders.contains(nx)) return t;
         for (ChannelDecoder d : ccDecoders) if (d.freqHz == f) return ccTuner;
         for (Tuner t : tuners) for (ChannelDecoder d : t.decoders) if (d.freqHz == f && parkedDecoders.contains(d)) return t;
         return ccTuner;
