@@ -47,6 +47,8 @@ public final class CqpskDemod extends SymbolDemod {
     float pi = 1, pq = 0, boxSum;
     final float[] box;
     int boxPos;
+    /** Mean of the discriminator over the last frame sync or so (Hz): roughly where the carrier is. */
+    double disc;
     // symbol clock / carrier
     boolean locked;
     double nextT, lastSyncAt = -1e9;
@@ -122,6 +124,7 @@ public final class CqpskDemod extends SymbolDemod {
         boxSum += f - box[boxPos]; box[boxPos] = f; if (++boxPos == sps) boxPos = 0;
         float bv = boxSum / sps;
         discSum += bv; discSq += (double) bv * bv; discN++;
+        disc += (bv - disc) / (24 * sps);
 
         // matched filter
         int L = RRC.length;
@@ -196,6 +199,9 @@ public final class CqpskDemod extends SymbolDemod {
         // matches. Real carrier offsets are well under 800 Hz (60 degrees per symbol) once the FLL/AFC has pulled in.
         double ref = wasLocked ? rot : 0, dr = Math.atan2(Math.sin(newRot - ref), Math.cos(newRot - ref));
         if (Math.abs(wasLocked ? dr : newRot) > Math.PI / 3) return;
+        // the phase step per symbol is the same for carriers a symbol rate apart: the discriminator says which one it is
+        double off = newRot * baud / (2 * Math.PI);
+        if (!sink.carrier(off + Math.round((disc - off) / baud) * baud)) return;
         if (wasLocked && rpol[px] == polarity) {   // blend with the tracked rotation (shortest way round)
             double d = newRot - rot; d = Math.atan2(Math.sin(d), Math.cos(d));
             rot += 0.5 * d;

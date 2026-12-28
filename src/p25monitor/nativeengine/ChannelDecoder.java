@@ -51,6 +51,40 @@ final class ChannelDecoder {
     private boolean narrow;
     /** Hold the FLL once frames were decoded (false only to reproduce the 1.2.0 behaviour in tests). */
     static boolean holdAfterLock = !Boolean.getBoolean("trunkdeck.fllNoHold");
+    /** Channels closer together than this can hear each other's signal through their filters. */
+    static final long NEAR_HZ = 12_500;
+    /** P25 conventional: the system's other channels less than NEAR_HZ away. A carrier nearer to one of them is that channel's. */
+    volatile long[] near = {};
+    /** When a signal of a channel in {@link #near} was last heard here (samples). */
+    private long theirsAt = -1_000_000;
+
+    /** Is a carrier {@code off} Hz from this channel closer to one of the channels in {@link #near} than to it? */
+    boolean nearer(double off) {
+        for (long n : near) if (Math.abs((n - freqHz) - off) < Math.abs(off)) return true;
+        return false;
+    }
+
+    /** Frames read with the carrier further off than this were read beside the signal: where they decode well, AFC keeps it far closer. */
+    static final double BESIDE_HZ = 2000;
+    private int beside;
+    /** Frames read since {@link #beside} began to count. */
+    private int besideFrames;
+    /** Frames in a row, and the filter's correction while the last run of them came in (NaN: there was none yet). */
+    private int frameRun;
+    private double goodAfc = Double.NaN;
+
+    /** A frame was read. One alone can come from noise; a few in a row show that the filter is on the carrier. */
+    private void frameRead() {
+        besideFrames++;
+        frameRun = samples - lastNidSampleAt < 20_000 ? frameRun + 1 : 1;
+        if (frameRun >= 3 && beside == 0) goodAfc = afcHz;
+    }
+
+    private void moveFilter(double hz) {
+        afcHz += hz;
+        ch.setOffset(freqHz - centerHz + afcHz);
+        fllSteps++;
+    }
     static final int WINDOW = 24000;           // 0.5 s of 48 kHz samples per demodulator comparison
     final long freqHz;
     Channelizer ch;
@@ -121,7 +155,7 @@ final class ChannelDecoder {
         int windows;
         Demod(boolean lsm, int nac) {
             framer = new P25Framer(new P25Framer.Listener() {
-                public void nid(int n, int duid, int e) { lastFrameAt = System.currentTimeMillis(); lastNidSampleAt = samples; nidAt = samples; if (active == Demod.this) out.nid(n, duid, e); }
+                public void nid(int n, int duid, int e) { frameRead(); lastFrameAt = System.currentTimeMillis(); lastNidSampleAt = samples; nidAt = samples; if (active == Demod.this) out.nid(n, duid, e); }
                 public void tsbk(Tsbk t) { if (fresh(t.b, Demod.this)) { lastTsbkAt = System.currentTimeMillis(); out.tsbk(t); } }
                 public void pdu(Pdu p) { if (fresh(p.data.length > 0 ? p.data : p.header, Demod.this)) { lastTsbkAt = System.currentTimeMillis(); out.pdu(p); } }
                 public void tsbkError() { if (active == Demod.this) out.tsbkError(); }
@@ -146,6 +180,13 @@ final class ChannelDecoder {
         }
         String name() { return demod.name(); }
         private P25Framer framer() { return framer; }
+        /** A signal nearer to another of the system's channels is left to that channel's decoder. */
+        @Override public boolean carrier(double hz) {
+            if (near.length == 0 || otherMode() || !nearer(afcHz + hz)) return true;
+            theirsAt = samples;
+            framer.abort();
+            return false;
+        }
         @Override public void sync(float q) {
             if (otherMode()) return;
             if (p2f != null) p2f.syncEvent(); else framer.sync(q);
@@ -442,13 +483,34 @@ final class ChannelDecoder {
         for (Demod pa : paths) { pa.demod.discSum = 0; pa.demod.discSq = 0; pa.demod.discN = 0; }
         // frame-synced: the AFC is more precise. (Raw CQPSK syncs don't count: a carrier 6-9 kHz off aliases to a
         // plausible rotation per symbol, so only decoded frames or the C4FM sync prove the filter is on the carrier.)
-        if (samples - lastNidSampleAt < 24000 || (d instanceof C4fmDemod && d.samplesSinceSync() < 24000)) return;
+        if (samples - lastNidSampleAt < 24000 || (d instanceof C4fmDemod && d.samplesSinceSync() < 24000) || samples - theirsAt < 24000) {
+            // ... unless the signal is plainly beside the filter: LSM/CQPSK also reads frames, badly, from a carrier a symbol
+            // rate off, and those kept the filter there for the whole call and the ones after it. The frames have to keep coming:
+            // what is heard just after a call is not the call
+            boolean off = p2 == null && !otherMode() && sd < NOISE_SPREAD && Math.abs(mean) > BESIDE_HZ && !(power < syncPower - 10) && samples - theirsAt >= 24000 && !nearer(afcHz + mean);
+            beside = off ? beside + 1 : 0;
+            if (beside <= 1) besideFrames = 0;
+            double step = 0.7 * mean;
+            if (beside >= 3 && besideFrames >= 2 && Math.abs(afcHz + step) <= AFC_LIMIT_HZ) {
+                moveFilter(step);
+                beside = 0;
+                for (Demod pa : paths) pa.demod.adjustDc(-step);
+                trace(String.format(java.util.Locale.ROOT, "BESIDE mean %+.0f sd %.0f -> afc %+.0f", mean, sd, afcHz));
+            }
+            return;
+        }
+        beside = 0;
         // 1.3.0: once this channel has decoded frames its carrier is known (every transmission on a trunked downlink comes
         // from the same site transmitter), so hold it. Between transmissions a silent channel is dominated by whatever weak
         // signal is nearby (adjacent-channel splatter, intermod, a spur); 1.2.0 let the FLL pull the filter up to 3 kHz onto
         // it, and the next transmission started off frequency (lost and damaged frames, see FllHoldTests). AFC on frame
         // syncs keeps trimming the offset while frames arrive.
-        if (holdAfterLock && (nidOk() > 0 || digitalLocked)) return;
+        // A sync taken from noise or a neighbour may have moved the filter meanwhile: back to where the last frames came in.
+        if (holdAfterLock && !Double.isNaN(goodAfc)) {
+            if (Math.abs(afcHz - goodAfc) > 300) { moveFilter(goodAfc - afcHz); trace(String.format(java.util.Locale.ROOT, "BACK -> afc %+.0f", afcHz)); }
+            return;
+        }
+        if (holdAfterLock && (p2 != null && nidOk() > 0 || digitalLocked)) return;
         java.util.function.DoubleSupplier as = anchor;
         double anc = as == null ? Double.NaN : as.getAsDouble();
         if (!Double.isNaN(anc) && Math.abs(afcHz - anc) > ANCHOR_RANGE_HZ) {   // wandered off: back to the dongle's known offset
@@ -457,6 +519,7 @@ final class ChannelDecoder {
         }
         if (sd > 2600 || Math.abs(mean) < 300) return;        // noise (wide spread) or already centred
         double step = 0.7 * mean;
+        if (nearer(afcHz + mean)) return;
         if (Math.abs(afcHz + step) > AFC_LIMIT_HZ) return;
         if (!Double.isNaN(anc) && Math.abs(afcHz + step - anc) > ANCHOR_RANGE_HZ) return;
         afcHz += step;

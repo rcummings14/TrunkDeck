@@ -1026,9 +1026,13 @@ public final class NativeEngine {
             public void terminator(int n, int duid) { voice.onConventionalEnd(f); }
         }, 0, modulation(), lsmPreferred, nac);
         if (nac >= 0) for (ChannelDecoder.Demod p : d.paths) p.framer.enforceNac = true;
+        d.near = near(f);
         d.anchor = () -> tunerAnchor(t, d, f);
         return d;
     }
+
+    /** The system's other channels so close to {@code f} that its decoder can hear them. */
+    private long[] near(long f) { return ccFreqs.stream().filter(o -> o != f && Math.abs(o - f) < ChannelDecoder.NEAR_HZ).mapToLong(Long::longValue).distinct().toArray(); }
 
     /** Tier III channel numbers whose guessed frequency was already pointed out in the log. */
     final java.util.Set<Integer> dmrGuessWarned = ConcurrentHashMap.newKeySet();

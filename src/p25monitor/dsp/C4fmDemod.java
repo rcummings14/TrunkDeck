@@ -14,6 +14,11 @@ package p25monitor.dsp;
  */
 public final class C4fmDemod extends SymbolDemod {
     public interface Sink {
+        /**
+         * Asked before the demodulator adjusts itself to a sync, with how far off (Hz) the carrier it came on is: false = that
+         * is another channel's signal, the demodulator stays as it was.
+         */
+        default boolean carrier(double hz) { return true; }
         /** Frame sync found; the sync symbols are already consumed. */
         void sync(float quality);
         /** One data symbol: dibit (01=+3, 00=+1, 10=-1, 11=-3) and its normalised level. */
@@ -212,6 +217,7 @@ public final class C4fmDemod extends SymbolDemod {
         double a = (ssy / L - ms * my) / syncVar;
         double b = my - a * ms;
         if (Math.abs(a) < 50) return; // no real deviation: noise
+        if (!sink.carrier(b)) return;
         boolean wasLocked = locked && Math.abs(tp - lastSyncAt) < 40000;
         if (wasLocked && Math.signum(a) == Math.signum(scale)) { dc = 0.5 * dc + 0.5 * b; scale = 0.5 * scale + 0.5 * a; }
         else { dc = b; scale = a; }

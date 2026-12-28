@@ -52,6 +52,10 @@ Weak P25 signals
 
 A P25 voice call that is weak, fading, or distorted by an echo or a second transmitter now loses less audio. Damaged voice is repaired from how clearly each part of it was received, and a fade over the start of a voice block no longer costs the whole block. Tested with made-up signals only.
 
+P25 calls that stay silent
+
+A weak signal beside a P25 channel could pull the receiver's tuning off it between calls. A strong call that began then could stay silent from start to end, with bit errors around 10 %. TrunkDeck now notices that during the call and corrects it, and between calls the tuning goes back to where the last call was. On a conventional system, a signal that belongs to another channel in your list is left to that channel. Tested with made-up signals only.
+
 Recording a conventional channel
 
 On a conventional system, Record voice-channel I/Q on the Engine page now saves the next 5 transmissions on your channels, up to 30 seconds each. Each file starts 3 seconds before the signal, and a signal that does not decode is saved too. Before, it worked on trunked P25 calls only. If calls break up on a conventional channel, one or two of these files help find out why.

@@ -539,7 +539,7 @@ final class VoiceCallDecoder {
             c = e.callMap.get("C" + f);
             if (c == null) {
                 c = new ActiveCall();
-                c.conventional = true; c.freq = f; c.start = System.currentTimeMillis(); c.lastSeen = c.start; c.followStart = c.start;
+                c.conventional = true; c.freq = f; c.start = System.currentTimeMillis(); c.lastSeen = c.start; c.followStart = c.start; c.lastVoice = c.start;
                 c.tg = lc != null && lc.isGroupVoice() ? lc.talkgroup() : 0;
                 c.src = lc != null && lc.isGroupVoice() ? lc.source() : -1;
                 boolean named = channelNamed();
