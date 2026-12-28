@@ -287,7 +287,7 @@ public class NativePage extends JPanel {
         vp.add(Layouts.scroll(diagTable, 60, 150), BorderLayout.CENTER);
         recordIq.setOpaque(false);
         recordIq.setSelected(Boolean.parseBoolean(f.app.settings.getProperty("native.recordIq", "false")));
-        recordIq.setToolTipText("Saves the followed voice channel as a 48 kS/s I/Q .wav (about 11 MB per 30 s) in the recordings folder's 'iq' sub-folder, so it can be analysed or sent for troubleshooting. Applies from the next followed call.");
+        recordIq.setToolTipText("Saves the followed voice channel as a 48 kS/s I/Q .wav (about 11 MB per 30 s) in the recordings folder's 'iq' sub-folder, so it can be analysed or sent for troubleshooting. Applies from the next followed call. On a conventional system it saves the next 5 transmissions on your channels, including 3 seconds from before each one.");
         recordIq.addActionListener(e -> { f.app.settings.setProperty("native.recordIq", String.valueOf(recordIq.isSelected())); f.app.saveSettings(); });
         JLabel hl = Jargon.explain(new JLabel("Hang time"), "Hang time");
         hl.setForeground(Theme.DIM);

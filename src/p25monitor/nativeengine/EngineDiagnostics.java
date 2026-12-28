@@ -59,7 +59,7 @@ final class EngineDiagnostics {
         else if (c.imbeFrames > 0) r.add(new String[]{codec + " error histogram", TunerAdvice.histSummary(c)});
         if (c.imbeFrames >= 50 && c.imbeBad * 5 > c.imbeFrames)
             r.add(new String[]{"Recommendation", p25 ? "Voice is still damaged: tick Record voice-channel I/Q, let it save 2-3 calls, and send one or two of the .wav files (I/Q folder) together with this text."
-                    : "Voice is still damaged: check the antenna, gain and signal level on this channel. (Record voice-channel I/Q works for P25 calls only.)"});
+                    : "Voice is still damaged: check the antenna, gain and signal level on this channel. (On a trunked system, Record voice-channel I/Q works for P25 calls only.)"});
         if (!edacsAnalog && !type2Analog) r.add(new String[]{codec + " voice frames", c.imbeFrames == 0 ? (c.imbe == null ? (c.phase2 ? "AMBE+2 codec not available (needs JMBE 2.x)" : "voice codec not installed") : c.encrypted ? "encrypted - not decoded" : "none yet")
                 : String.format(Locale.ROOT, "%d decoded, %.2f corrected bits/frame (clean speech 0-1), %.1f%% repeated, %.1f%% muted as noise", c.imbeFrames, (double) c.imbeErrSum / c.imbeFrames, 100.0 * c.imbeRepeat / c.imbeFrames, 100.0 * c.imbeBad / c.imbeFrames)});
         if (p25) r.add(new String[]{"Talkgroup check", c.lcMismatch == 0 ? (c.lastLcTg == -1 ? "not confirmed yet" : c.phase2 ? "OK (MAC PDUs of the slot match)" : "OK (link control matches)") : c.lcMismatch + (c.phase2 ? " MAC PDUs" : " voice frames") + " for other talkgroups rejected"});

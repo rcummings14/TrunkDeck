@@ -52,6 +52,10 @@ Weak P25 signals
 
 A P25 voice call that is weak, fading, or distorted by an echo or a second transmitter now loses less audio. Damaged voice is repaired from how clearly each part of it was received, and a fade over the start of a voice block no longer costs the whole block. Tested with made-up signals only.
 
+Recording a conventional channel
+
+On a conventional system, Record voice-channel I/Q on the Engine page now saves the next 5 transmissions on your channels, up to 30 seconds each. Each file starts 3 seconds before the signal, and a signal that does not decode is saved too. Before, it worked on trunked P25 calls only. If calls break up on a conventional channel, one or two of these files help find out why.
+
 NXDN trunking
 
 A call on a frequency the control receiver can't reach now goes to a second receiver, when one is free. The search for a control channel waits for a call that is being heard instead of cutting it off. A voice channel that is also listed as a control channel is no longer decoded twice. Engine diagnostics counts NXDN calls, missed calls and control messages that failed their check. When the listed channels don't all fit in one receiver's window, a free second receiver now listens to the rest. The control receiver still takes its own turn on every channel, in case the second one has the worse antenna. If only the second one hears the control channel, it stays there, and the engine log says so. With one receiver, the search covers as many of them as fit at each stop and gives every channel its share of the time. Noise on a weak NXDN channel is no longer taken for a signal, which gave NO SYNC and restarted the receiver again and again. Tested with made-up signals only, not yet on a real NXDN system.

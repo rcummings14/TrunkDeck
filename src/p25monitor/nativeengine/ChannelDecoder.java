@@ -95,6 +95,8 @@ final class ChannelDecoder {
     long samples, windowAt;
     // diagnostic I/Q recording
     volatile IqTap tap;
+    /** Saves transmissions on a fixed channel as I/Q. Null unless the user asked for it. */
+    volatile FixedChannelRecorder recorder;
     // recent TSBKs (for dropping the second copy when both demodulators decode the same block)
     final java.util.ArrayDeque<long[]> recentTsbk = new java.util.ArrayDeque<>();
     /** Debug trace of frequency-control and demodulator events (enabled with -Dtrunkdeck.trace=true). */
@@ -238,6 +240,7 @@ final class ChannelDecoder {
         centerHz = newCenterHz;
         ch.setOffset(freqHz - newCenterHz + afcHz);
         IqTap t = tap; if (t != null) t.ch.setOffset(freqHz - newCenterHz);
+        FixedChannelRecorder r = recorder; if (r != null) r.setOffset(freqHz - newCenterHz);
     }
 
     void setExpectedNac(int nac) { for (Demod p : paths) p.framer.expectedNac = nac; }
@@ -354,6 +357,8 @@ final class ChannelDecoder {
             levelFrameAt = lastFrameAt;
             syncPower = Double.isNaN(syncPower) ? power : 0.7 * syncPower + 0.3 * power;
         }
+        FixedChannelRecorder r = recorder;
+        if (r != null) r.process(i, q, n, m > 0 ? 10 * Math.log10(p / m + 1e-12) : Double.NaN, lastFrameAt);
         samples += m;
         applyDmrCarrier(m);
         fll();
@@ -571,28 +576,45 @@ final class ChannelDecoder {
 
     /** 48 kS/s complex float WAV of the channel neighbourhood (decodable again with TrunkDeck's I/Q file input). */
     static final class IqTap {
-        final java.nio.file.Path file; final Channelizer ch; final FileChannel out; final long maxSamples;
-        long samples; float[] ti = new float[0], tq = new float[0]; boolean closed;
+        final java.nio.file.Path file; final Channelizer ch; final IqWriter out; final long maxSamples;
+        float[] ti = new float[0], tq = new float[0];
         IqTap(java.nio.file.Path file, double inRate, double offsetHz, int maxSeconds) throws IOException {
             this.file = file;
             ch = new Channelizer(inRate, offsetHz, 20000);
-            Files.createDirectories(file.getParent());
-            out = FileChannel.open(file, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
-            out.write(header(0));
+            out = new IqWriter(file);
             maxSamples = (long) maxSeconds * Channelizer.OUT_RATE;
         }
         synchronized void process(float[] i, float[] q, int n) {
-            if (closed || samples >= maxSamples) return;
+            if (out.samples >= maxSamples) return;
             int need = ch.maxOut(n);
             if (ti.length < need) { ti = new float[need]; tq = new float[need]; }
             int m = ch.process(i, q, n, ti, tq);
-            ByteBuffer b = ByteBuffer.allocate(m * 8).order(ByteOrder.LITTLE_ENDIAN);
-            for (int k = 0; k < m; k++) { b.putFloat(ti[k]); b.putFloat(tq[k]); }
+            out.write(ti, tq, m);
+        }
+        void close() { out.close(); }
+    }
+
+    /** A 48 kS/s complex float WAV being written. Its header gets the length when it is closed. */
+    static final class IqWriter {
+        final java.nio.file.Path file; final FileChannel out;
+        long samples; private boolean closed;
+        /** Why writing stopped, null while it works. */
+        IOException failed;
+        IqWriter(java.nio.file.Path file) throws IOException {
+            this.file = file;
+            Files.createDirectories(file.getParent());
+            out = FileChannel.open(file, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
+            out.write(header(0));
+        }
+        synchronized void write(float[] i, float[] q, int n) {
+            if (closed || failed != null) return;
+            ByteBuffer b = ByteBuffer.allocate(n * 8).order(ByteOrder.LITTLE_ENDIAN);
+            for (int k = 0; k < n; k++) { b.putFloat(i[k]); b.putFloat(q[k]); }
             b.flip();
-            try { out.write(b); samples += m; } catch (IOException e) { closed = true; }
+            try { while (b.hasRemaining()) out.write(b); samples += n; } catch (IOException e) { failed = e; }
         }
         synchronized void close() {
-            if (closed && !out.isOpen()) return;
+            if (closed) return;
             closed = true;
             try { out.write(header(samples * 8), 0); out.close(); } catch (IOException ignored) {}
         }

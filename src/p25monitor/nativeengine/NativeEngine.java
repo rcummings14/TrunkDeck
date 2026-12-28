@@ -4,6 +4,7 @@ import p25monitor.*;
 import p25monitor.dsp.PolyphaseBank;
 import p25monitor.p25.*;
 import p25monitor.sdr.*;
+import java.io.IOException;
 import java.nio.file.*;
 import java.text.SimpleDateFormat;
 import java.util.*;
@@ -207,7 +208,7 @@ public final class NativeEngine {
     final Map<String, Long> undecodable = new ConcurrentHashMap<>();
     final Set<Long> voiceOnCcLogged = ConcurrentHashMap.newKeySet();
     volatile String[][] lastDiag;
-    int iqRecorded;
+    volatile int iqRecorded;
     /** Voice channel usage seen in grants (frequency -> decayed count): where tuners are placed. */
     final Map<Long, Double> usage = new ConcurrentHashMap<>();
     /** Hits and bit error rate per frequency for this run (diagnostics table and an occasional log line). */
@@ -279,6 +280,56 @@ public final class NativeEngine {
         stop.setDaemon(true);
         stop.start();
         return f;
+    }
+
+    // ------------------------------------------------------------------ I/Q of fixed channels
+    /** Fixed channels recorded at once: each keeps some seconds in memory and costs a second channel filter. */
+    static final int MAX_FIXED_RECORDERS = 16;
+    private final Map<ChannelDecoder, FixedChannelRecorder> fixedRecorders = new IdentityHashMap<>();
+    private boolean fixedRecording;
+
+    /** "Record voice-channel I/Q" where channels are fixed: watches the channels being listened to, until 5 files are saved. */
+    synchronized void recordFixedChannels() {
+        boolean on = running && conventional && Boolean.parseBoolean(app.settings.getProperty("native.recordIq", "false"));
+        List<ChannelDecoder> want = new ArrayList<>();
+        if (on) {
+            if (!fixedRecording) iqRecorded = 0;   // ticked again: five more
+            for (Tuner t : tuners) for (ChannelDecoder d : decodersOn(t)) if (parkedDecoders.contains(d) && !want.contains(d) && !lockedOut(d.freqHz)) want.add(d);
+        }
+        for (var it = fixedRecorders.entrySet().iterator(); it.hasNext(); ) {
+            var en = it.next();
+            if (want.contains(en.getKey())) continue;
+            en.getKey().recorder = null;
+            en.getValue().close();
+            it.remove();
+        }
+        boolean more = on && iqRecorded < 5;
+        for (Tuner t : tuners) for (ChannelDecoder d : decodersOn(t)) {
+            if (!more || !want.contains(d) || fixedRecorders.containsKey(d) || fixedRecorders.size() >= MAX_FIXED_RECORDERS) continue;
+            FixedChannelRecorder r = new FixedChannelRecorder(t.decoderRate(), d.freqHz - d.centerHz, fixedFiles(d.freqHz));
+            fixedRecorders.put(d, r);
+            d.recorder = r;
+        }
+        if (on && !fixedRecording) log("I/Q recording: waiting for a signal on " + (want.size() > MAX_FIXED_RECORDERS ? "the first " + MAX_FIXED_RECORDERS + " of " + want.size() + " channels" : want.size() + " channel" + (want.size() == 1 ? "" : "s"))
+                + ". The next " + (5 - iqRecorded) + " transmissions are saved, up to " + FixedChannelRecorder.MAX_S + " s each.");
+        fixedRecording = on;
+    }
+
+    /** Called on receiver threads: takes no engine lock. */
+    private FixedChannelRecorder.Files fixedFiles(long hz) {
+        return new FixedChannelRecorder.Files() {
+            public Path next() {
+                synchronized (fileTs) {
+                    if (iqRecorded >= 5) return null;
+                    iqRecorded++;
+                    Path f = App.recordingDir().resolve("iq").resolve(fileTs.format(new Date()) + "_TrunkDeck_IQ_CH_" + hz + "Hz_48000sps.wav");
+                    log("Recording I/Q on " + mhz(hz) + " MHz to " + f.getFileName() + " (" + (5 - iqRecorded) + " more)");
+                    return f;
+                }
+            }
+            public void saved(Path f, double s) { log(String.format(Locale.ROOT, "Saved voice-channel I/Q (%.0f s): %s", s, f)); }
+            public void failed(IOException e) { log("I/Q recording failed: " + e.getMessage()); }
+        };
     }
     public List<Msg> recentMessages() { return new ArrayList<>(msgs); }
     public boolean isRunning() { return running; }
@@ -1588,6 +1639,7 @@ public final class NativeEngine {
         if (house != null) house.shutdownNow();
         for (ActiveCall a : new ArrayList<>(callMap.values())) calls.endCall(a, "engine stopped");
         for (Tuner t : tuners) t.src.stop();
+        recordFixedChannels();   // no longer running: closes the files
         for (RtlSdr d : dongles) d.stop();
         dongles.clear();
         for (AirspyR2 a : airspys) a.stop();
@@ -1758,7 +1810,7 @@ public final class NativeEngine {
             watchSync(now);
             sampleFrequencyLog(now);
             noteTunerProblems();
-            if (conventional) { conventionalHousekeeping(now); return; }
+            if (conventional) { conventionalHousekeeping(now); recordFixedChannels(); return; }
             try { dmrWatch(now); } catch (Throwable t) { log("DMR repeater watch: " + t); }
             synchronized (this) { cc.plan(now); }
             boolean anyLock = false;
