@@ -478,11 +478,15 @@ final class ControlChannel {
                 buildDecoders(NativeEngine.parseNac(e.sys == null ? "" : e.sys.nac));
             }
             List<Long> missing = new ArrayList<>();
-            for (long f : e.ccFreqs) { boolean has = e.nxdnWatched(f); for (ChannelDecoder d : e.ccDecoders) if (d.freqHz == f) has = true; if (!has) missing.add(f); }
+            for (long f : e.ccFreqs) { boolean has = false; for (ChannelDecoder d : e.ccDecoders) if (d.freqHz == f) has = true; if (!has) missing.add(f); }
             if (e.sys != null && e.sys.nxdnTrunk() && !e.ccFreqs.isEmpty()) {
+                boolean deaf = e.nxdnHandoverFailed(now);
+                e.nxdnSearchAgain(now);
                 if (missing.isEmpty()) return;
-                // any listed channel may be the control channel, or carry a call: each gets its share of the time
+                // Any listed channel may be the control channel, or carry a call: each gets its share of the time. That another
+                // receiver listens to it meanwhile does not count: it may have the worse antenna.
                 long next = e.ccFreqs.get((int) (nxdnTurn++ % e.ccFreqs.size()));
+                for (int k = 0; deaf && k < e.ccFreqs.size() && !missing.contains(next); k++) next = e.ccFreqs.get((int) (nxdnTurn++ % e.ccFreqs.size()));
                 if (!missing.contains(next)) return;
                 missing = List.of(next);
             }

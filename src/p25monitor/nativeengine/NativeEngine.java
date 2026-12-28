@@ -315,7 +315,7 @@ public final class NativeEngine {
         speaker.holdFrequency(0); lastAnalogHeard = 0; lastAnalogAt = 0;
         nxdnSite = s.nxdnTrunk() ? new p25monitor.nxdn.NxdnSite(s::nxdnChannelHz) : null;
         dmrGuessWarned.clear();
-        nxdnVoice.clear(); nxdnLogged.clear(); nxdnWatch.clear();
+        nxdnVoice.clear(); nxdnLogged.clear(); nxdnWatch.clear(); nxdnDeaf.clear(); nxdnHandover = 0;
         type2Digital.clear(); type2Grants = 0;
         if (s.edacs()) log("EDACS: " + p25monitor.edacs.EdacsSite.Mode.of(s.edacsMode).label + " addressing, " + s.nxdnChannels.size() + " LCN" + (s.nxdnChannels.size() == 1 ? "" : "s") + " listed; voice is analog FM or ProVoice as each grant says." + (s.nxdnChannels.isEmpty() ? " No LCN=MHz entries on the Systems page: grants can't be followed until they are added." : "") + " If something doesn't work, please report it on GitHub Issues (" + p25monitor.sdr.SoapyDriver.ISSUES_URL + ").");
         if (s.type2()) log("Motorola Type II (untested): band plan " + s.type2BandPlan() + "; voice is analog FM or P25 as each grant says, or both are tried when a grant leaves the mode out. If something doesn't work, please report it on GitHub Issues (" + p25monitor.sdr.SoapyDriver.ISSUES_URL + ").");
@@ -1109,6 +1109,10 @@ public final class NativeEngine {
     final Map<Long, ChannelDecoder> nxdnVoice = new ConcurrentHashMap<>();
     /** Of these, the ones on listed control channels the control tuner does not cover: they stay while their tuner is free. */
     final java.util.Set<ChannelDecoder> nxdnWatch = ConcurrentHashMap.newKeySet();
+    /** The control channel another receiver found last, and when the control tuner was moved to it. */
+    private long nxdnHandover, nxdnHandoverAt;
+    /** Control channels the control tuner did not hear when it was moved to them, and when: they are left to the other receiver. */
+    final Map<Long, Long> nxdnDeaf = new ConcurrentHashMap<>();
     /** Last time each NXDN warning was logged, so a repeating assignment does not flood the log. */
     final Map<String, Long> nxdnLogged = new ConcurrentHashMap<>();
 
@@ -1232,6 +1236,7 @@ public final class NativeEngine {
                 for (ActiveCall c : callMap.values()) if (!c.ended && c.freq == w.freqHz) call = true;
                 if (twice && !call) nxdnUnwatch(w);
                 else if (!twice && now - w.lastTsbkAt < 1500 && now - w.firstTsbkAt > 500 && calls.callsOn(ccTuner) == 0) {
+                    if (now - nxdnDeaf.getOrDefault(w.freqHz, -NXDN_DEAF_MS) < NXDN_DEAF_MS) continue;
                     boolean here = false;
                     for (ChannelDecoder d : ccDecoders) if (d.nxdn != null && d.nxdn.synced()) here = true;
                     if (here) continue;
@@ -1240,6 +1245,7 @@ public final class NativeEngine {
                     long c = TunerPlanner.plan(List.of(w.freqHz), others, x -> false, ccTuner.halfSpan(), ccTuner.dcGuard, 0);
                     if (c <= 0) continue;
                     lastHuntAt = now;
+                    nxdnHandover = w.freqHz; nxdnHandoverAt = now;
                     cc.retuneTo(c, "control channel found on " + mhz(w.freqHz) + " MHz by another receiver");
                     return;
                 }
@@ -1268,6 +1274,26 @@ public final class NativeEngine {
             }
         }
     }
+    /** How long a control channel the control tuner could not hear is left to the receiver that can. */
+    static final long NXDN_DEAF_MS = 600_000;
+
+    /** No control data: was the control tuner just moved to a channel another receiver heard, and has heard nothing there? */
+    boolean nxdnHandoverFailed(long now) {
+        long f = nxdnHandover;
+        nxdnHandover = 0;
+        if (f == 0 || now - nxdnHandoverAt > 30_000) return false;
+        for (ChannelDecoder d : ccDecoders) if (d.freqHz == f && d.lastTsbkAt > 0) return false;
+        nxdnDeaf.put(f, now);
+        log("The control tuner does not hear " + mhz(f) + " MHz, where another receiver found the control channel: it is left to that receiver. Check the control tuner's antenna and gain.");
+        return true;
+    }
+
+    /** No control data: the decoders that hear nothing start again from the listed frequencies. */
+    void nxdnSearchAgain(long now) {
+        for (ChannelDecoder d : ccDecoders) if (!d.locked(now)) d.searchAgain();
+        for (ChannelDecoder d : nxdnWatch) if (!d.locked(now)) d.searchAgain();
+    }
+
     private void nxdnUnwatch(ChannelDecoder d) {
         nxdnWatch.remove(d);
         nxdnVoice.remove(d.freqHz, d);

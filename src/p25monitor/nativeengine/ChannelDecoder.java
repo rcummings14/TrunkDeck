@@ -557,6 +557,14 @@ final class ChannelDecoder {
         return true;
     }
 
+    /** Nothing found here so far: search from the listed frequency again, wherever noise or a neighbour has pulled the filter. */
+    void searchAgain() {
+        digitalLocked = false;
+        afcHz = 0;
+        ch.setOffset(freqHz - centerHz);
+        gap();
+    }
+
     void startTap(java.nio.file.Path file, double inRate, int maxSeconds) throws IOException { tap = new IqTap(file, inRate, freqHz - centerHz, maxSeconds); }
     boolean tapping() { return tap != null; }
     java.nio.file.Path stopTap() { IqTap t = tap; tap = null; if (t == null) return null; t.close(); return t.file; }

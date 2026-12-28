@@ -71,7 +71,9 @@ public final class NxdnTrunkTests {
 
     static final class Run {
         final NativeEngine e; final List<CallEvent> calls = Collections.synchronizedList(new ArrayList<>());
-        Run(int receivers, List<Long> listed, List<Tx> air) throws Exception {
+        Run(int receivers, List<Long> listed, List<Tx> air) throws Exception { this(receivers, listed, air, air); }
+        /** What the control receiver hears and what the others do: each has its own antenna. */
+        Run(int receivers, List<Long> listed, List<Tx> air, List<Tx> others) throws Exception {
             e = new NativeEngine(new App(Files.createTempDirectory("nx-trunk")), new NativeEngine.Listener() {
                 public void callStarted(CallEvent ev) { calls.add(ev); }
                 public void callUpdated(CallEvent ev) {}
@@ -85,7 +87,7 @@ public final class NxdnTrunkTests {
             long t0 = System.nanoTime() + 200_000_000L;
             List<IqSource> src = new ArrayList<>();
             src.add(new Sim("control", t0, 453_150_000L, air));
-            for (int k = 1; k < receivers; k++) src.add(new Sim("voice " + k, t0, 0, air));
+            for (int k = 1; k < receivers; k++) src.add(new Sim("voice " + k, t0, 0, others));
             e.audioSinkOverride = new BusySite.VirtualSpeaker();
             e.huntable = true;
             e.startCustom(s, src);
@@ -104,7 +106,8 @@ public final class NxdnTrunkTests {
         System.setProperty("trunkdeck.profile", Files.createTempDirectory("td-nxt").toString());
         List<Thread> all = List.of(go("second", NxdnTrunkTests::second), go("single", NxdnTrunkTests::single),
                 go("busy", NxdnTrunkTests::busy), go("search", NxdnTrunkTests::search), go("twice", NxdnTrunkTests::twice),
-                go("elsewhere", NxdnTrunkTests::elsewhere), go("share", NxdnTrunkTests::share), go("noise", NxdnTrunkTests::noise));
+                go("elsewhere", NxdnTrunkTests::elsewhere), go("share", NxdnTrunkTests::share), go("noise", NxdnTrunkTests::noise),
+                go("secondDeaf", NxdnTrunkTests::secondDeaf), go("firstDeaf", NxdnTrunkTests::firstDeaf));
         for (Thread t : all) t.join();
         System.out.println("NxdnTrunkTests: " + pass + " passed, " + fail + " failed");
         System.exit(fail == 0 ? 0 : 1);
@@ -183,6 +186,25 @@ public final class NxdnTrunkTests {
         r.e.stop();
     }
 
+    /** The control channel is outside the first window and the second receiver does not hear it: the first has to look itself. */
+    static void secondDeaf() throws Exception {
+        Run r = new Run(2, List.of(CC, FAR), List.of(new Tx(FAR, NxdnAir.control(40, 0, 0, 0, 0), 0, true)), List.of());
+        Thread.sleep(20_000);
+        check("CONTROL CHANNEL LOCKED".equals(r.e.state()) && r.e.ccTuner.covers(FAR), "second receiver deaf: the first finds the control channel: " + r.e.state() + ", " + r.e.msgTotal + " messages");
+        r.e.stop();
+    }
+
+    /** The other way round: only the second receiver hears it. It is moved to the first once, then left where it is heard. */
+    static void firstDeaf() throws Exception {
+        Run r = new Run(2, List.of(CC, FAR), List.of(), List.of(new Tx(FAR, NxdnAir.control(40, 0, 0, 0, 0), 0, true)));
+        Thread.sleep(24_000);
+        long n = r.e.msgTotal;
+        Thread.sleep(5_000);
+        check(r.logged("found on") == 1 && r.logged("it is left to that receiver") == 1, "first receiver deaf: tried once, then left to the second");
+        check("CONTROL CHANNEL LOCKED".equals(r.e.state()) && r.e.msgTotal - n > 40, "first receiver deaf: the control channel is received all the same: " + r.e.state() + ", " + (r.e.msgTotal - n) + " messages in 5 s");
+        r.e.stop();
+    }
+
     /** A dongle-sized window, eight listed channels of which one is far away: how the search spends its time. */
     static void share() throws Exception {
         long[] listed = {453_100_000, 453_200_000, 453_300_000, 453_425_000, 453_525_000, 453_625_000, 453_775_000, 460_000_000};
@@ -209,9 +231,16 @@ public final class NxdnTrunkTests {
         Tuner two = new Tuner(2, "T2", src, Tuner.Role.ROAMING); e.tuners.add(two);
         e.cc.retuneTo(NativeEngine.centerFor(e.ccGroups.get(0)), "again");
         e.nxdnHousekeeping(System.currentTimeMillis());
-        long moves = e.ccTuner.retunes;
-        for (int k = 0; k < 80; k++) { e.cc.hunt(2_000_000L + k * 6000L); e.nxdnHousekeeping(System.currentTimeMillis()); }
-        check(e.nxdnWatched(460_000_000) && e.ccDecoders.size() == 7 && e.ccTuner.retunes == moves && two.retunes == 1, "two receivers: all eight heard all the time, nothing moves");
+        int own = 0, either = 0;
+        for (int k = 0; k < 80; k++) {
+            e.cc.hunt(2_000_000L + k * 6000L);
+            two.lastRetuneAt = 0;   // six seconds have passed
+            e.nxdnHousekeeping(System.currentTimeMillis()); e.nxdnHousekeeping(System.currentTimeMillis());
+            Set<Long> now = new HashSet<>(e.nxdnVoice.keySet());
+            for (ChannelDecoder d : e.ccDecoders) { now.add(d.freqHz); if (d.freqHz == 460_000_000) own++; }
+            if (now.size() == 8) either++;
+        }
+        check(either == 80 && own == 10, "two receivers: all eight heard by one or the other in " + either + " passes of 80, the far one by the control receiver itself in " + own);
     }
 
     /** A weak NXDN channel gone quiet is not a signal without frames; one with a carrier the decoder cannot read is. */
