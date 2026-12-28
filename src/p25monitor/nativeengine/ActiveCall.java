@@ -33,6 +33,12 @@ final class ActiveCall {
      */
     boolean emergencyPending, leftover;
     boolean encrypted, emergency, phase2, followed, unitToUnit, conventional, patch, eligible, hang, waiting;
+    /**
+     * NXDN trunking: when the control channel last assigned this call (0: heard on its own channel only). {@code assumed}: its
+     * talkgroup and radio come from the last assignment, not yet from the voice channel.
+     */
+    long assignedAt;
+    boolean assumed;
     /** An encrypted call decoded only to read the talking radio's ID (no audio), since {@code peekSince}. */
     boolean peek;
     long peekSince;

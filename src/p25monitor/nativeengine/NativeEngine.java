@@ -583,13 +583,16 @@ public final class NativeEngine {
             for (ChannelDecoder d : ds) {
                 if (d.locked(now)) { d.syncResets = 0; if ("NO SYNC".equals(problem)) problem = null; continue; }
                 if (idleAlternate(t, d, now)) continue;
+                // NXDN trunking: any listed channel can carry a call, so a signal that has just come up is most likely one
+                boolean nxdn = nxdnTrunked() && ccDecoders.contains(d);
+                if (nxdn && !d.signalLasts(now, NXDN_NO_FRAMES_MS)) continue;
                 if (!d.resyncCarrier(now)) continue;
                 if (logSyncReset(d, now)) {
                     String msg = "Tuner T" + t.id + " " + mhz(d.freqHz) + " MHz: signal present, no frame sync - demodulator reset #" + d.syncResetTotal;
                     log(msg);
                     p25monitor.DiagLog.event("sync", msg);
                 }
-                if (conventional) continue;
+                if (conventional || nxdn && othersDecode(d, now)) continue;   // the receiver works: its USB read is left alone
                 if (d.syncResets >= 8) { if (problem == null) problem = "NO SYNC"; }
                 else if (t.src instanceof p25monitor.sdr.IqSource.UsbRestartable usb)
                     usb.requestUsbRestart("no frame sync while a signal is present on " + mhz(d.freqHz) + " MHz");
@@ -602,8 +605,17 @@ public final class NativeEngine {
      * the weak edge of its neighbour) is no fault: its decoder and the receiver they share are left alone.
      */
     boolean idleAlternate(Tuner t, ChannelDecoder d, long now) {
-        if (t != ccTuner || !(cc.p25Trunked() || !conventional && sys != null && sys.nxdnTrunk()) || !ccDecoders.contains(d)) return false;
+        if (t != ccTuner || !(cc.p25Trunked() || nxdnTrunked()) || !ccDecoders.contains(d)) return false;
         for (ChannelDecoder o : ccDecoders) if (o != d && o.locked(now) && !(o.signalDb < d.signalDb)) return true;
+        return false;
+    }
+
+    private static final long NXDN_NO_FRAMES_MS = 5000;
+    private boolean nxdnTrunked() { return !conventional && sys != null && sys.nxdnTrunk(); }
+
+    /** Another listed channel on the control receiver is being decoded, or was within the last 10 seconds. */
+    private boolean othersDecode(ChannelDecoder d, long now) {
+        for (ChannelDecoder o : ccDecoders) if (o != d && (o.locked(now) || now - o.lastFrameAt < 10_000)) return true;
         return false;
     }
 
@@ -1221,7 +1233,7 @@ public final class NativeEngine {
             Long before = nxdnLogged.put("use" + hz + "/" + m.destination(), now);
             if (before == null || now - before > 3000) usage.merge(hz, 1.0, Double::sum);   // the site repeats an assignment all through its call
             // a listed control channel has a decoder already; a second one would play the same voice twice
-            for (ChannelDecoder d : ccDecoders) if (d.freqHz == hz) { voice.onNxdnCall(hz, m); return; }
+            for (ChannelDecoder d : ccDecoders) if (d.freqHz == hz) { voice.onNxdnAssigned(hz, m, now); return; }
             ChannelDecoder d = nxdnVoice.get(hz);
             boolean fed = false;   // one that failed was taken off its tuner
             if (d != null) for (Tuner t : tuners) if (t.decoders.contains(d)) fed = true;
@@ -1233,7 +1245,7 @@ public final class NativeEngine {
                 t.decoders.add(d);
             }
             d.lastFrameAt = Math.max(d.lastFrameAt, now);
-            voice.onNxdnCall(hz, m);
+            voice.onNxdnAssigned(hz, m, now);
         }
     }
 

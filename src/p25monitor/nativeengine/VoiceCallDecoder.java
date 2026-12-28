@@ -668,6 +668,26 @@ final class VoiceCallDecoder {
     }
 
     // ------------------------------------------------------------------ NXDN (untested on air)
+    /** The last assignment of each NXDN channel. */
+    private record Assigned(int tg, int src, boolean group, long at) {}
+    private final java.util.Map<Long, Assigned> nxdnAssigned = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * A Type-C assignment of {@code f}. The site repeats it all through a call and for a while after it, so only a new one
+     * starts a call; when the voice of the same one comes back after a fade, it starts from there (onNxdnVoice).
+     */
+    void onNxdnAssigned(long f, p25monitor.nxdn.NxdnMessage m, long now) {
+        synchronized (e) {
+            Assigned a = nxdnAssigned.put(f, new Assigned(m.destination(), m.source(), m.group(), now));
+            ActiveCall c = e.callMap.get("N" + f);
+            boolean repeat = a != null && a.tg == m.destination() && a.src == m.source() && now - a.at < 10_000;
+            if (repeat && (c == null || c.ended)) return;
+            onNxdnCall(f, m);
+            c = e.callMap.get("N" + f);
+            if (c != null && !c.ended) { c.assignedAt = now; if (c.voiceFrames == 0) c.lastSeen = now; }
+        }
+    }
+
     /**
      * An NXDN voice call header (FACCH1 or SACCH VCALL) or a Type-C voice channel assignment, on {@code f}. A call that
      * already runs on the channel with a different talkgroup or source ends first. Encrypted calls are followed but muted.
@@ -678,15 +698,16 @@ final class VoiceCallDecoder {
         ActiveCall c;
         synchronized (e) {
             c = e.callMap.get("N" + f);
-            if (c != null && !c.ended && c.tg > 0 && (c.tg != tg || src > 0 && c.src > 0 && c.src != src)) { e.calls.endCall(c, "new transmission"); c = null; }
+            if (c != null && !c.ended && c.tg > 0 && !c.assumed && (c.tg != tg || src > 0 && c.src > 0 && c.src != src)) { e.calls.endCall(c, "new transmission"); c = null; }
             if (c == null || c.ended) c = newNxdnCall(f, tg, src, group);
-            else if (c.tg <= 0) {   // started from voice before its header: fill in the IDs now
+            else if (c.tg <= 0 || c.assumed && (c.tg != tg || src > 0 && c.src != src)) {   // started from voice before its header: fill in the IDs now
                 c.tg = tg; c.src = src; c.t = e.tg(tg);
                 c.ev.to = String.valueOf(tg); c.ev.talkgroup = tg; c.ev.talker(src);
                 c.ev.event = group ? "Group Call" : "Private Call";
                 if (group && channelNamed()) nameByChannel(c, f);
                 e.listener.callUpdated(c.ev);
             }
+            c.assumed = false;
         }
         if (m.emergency() && !c.emergency) {
             c.emergency = true;
@@ -723,7 +744,12 @@ final class VoiceCallDecoder {
         ActiveCall c;
         synchronized (e) {
             c = e.callMap.get("N" + f);
-            if (c == null || c.ended) c = newNxdnCall(f, 0, -1, true);   // joined mid-call: the SACCH fills in the IDs
+            if (c == null || c.ended) {   // joined mid-call: the SACCH fills in the IDs, or the assignment repeated a moment ago has them
+                Assigned a = nxdnAssigned.get(f);
+                boolean known = a != null && System.currentTimeMillis() - a.at < 4000;
+                c = known ? newNxdnCall(f, a.tg, a.src, a.group) : newNxdnCall(f, 0, -1, true);
+                c.assumed = known;
+            }
         }
         if (ambe == null || ambe.length == 0) return;
         boolean first = c.voiceFrames == 0;

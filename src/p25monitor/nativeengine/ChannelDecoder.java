@@ -547,6 +547,18 @@ final class ChannelDecoder {
         return signalDb > -12 && samples >= 48_000L * 45;
     }
 
+    private long signalSince, signalCheckedAt;
+    /**
+     * That signal has been there for {@code ms} without a break. A transmission that has just begun on a channel quiet until
+     * now has no frames yet either, and is no fault.
+     */
+    boolean signalLasts(long now, long ms) {
+        if (!carrierWithoutFrame(now)) { signalSince = 0; return false; }
+        if (signalSince == 0 || now - signalCheckedAt > 2000) signalSince = now;
+        signalCheckedAt = now;
+        return now - signalSince >= ms;
+    }
+
     /** Pulls the channel filter back and drops symbol timing. At most once a minute. */
     boolean resyncCarrier(long now) {
         if (!carrierWithoutFrame(now) || (lastSyncResetAt != 0 && now - lastSyncResetAt < 60_000)) return false;

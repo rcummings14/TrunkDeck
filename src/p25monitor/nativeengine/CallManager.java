@@ -368,6 +368,7 @@ final class CallManager {
                 c.ev.details = "MISSED - " + reason.toUpperCase() + " (" + NativeEngine.mhz(c.freq) + " MHZ)";
                 e.log("MISSED TG " + c.tg + (c.alias().isEmpty() ? "" : " (" + c.alias() + ")") + " on " + NativeEngine.mhz(c.freq) + " MHz: " + reason + " (waited " + (now - c.waitingSince) / 1000 + " s)");
             }
+            if (c.assignedAt > 0 && c.voiceFrames == 0 && !c.encrypted && !stopping) nxdnNoVoice(c);
             c.waiting = false;
             e.speaker.release(c);
             closeTx(c, "call ended: " + why);
@@ -377,6 +378,22 @@ final class CallManager {
             e.listener.callUpdated(c.ev);
             if (e.running && !stopping) serviceWaiting(now);
         }
+    }
+
+    /** A repeated NXDN assignment comes every second or two; some are lost on a weak control channel. */
+    static final long NXDN_ASSIGNED_MS = 3000;
+
+    /** The control channel assigned an NXDN call and no voice was decoded: a missed call, unless the user does not listen to it. */
+    private void nxdnNoVoice(ActiveCall c) {
+        if (blockedBySettings(skipReason(c))) return;
+        ChannelDecoder v = e.nxdnVoice.get(c.freq);
+        for (ChannelDecoder d : e.ccDecoders) if (d.freqHz == c.freq) v = d;
+        String f = NativeEngine.mhz(c.freq);
+        double idle = v == null ? Double.NaN : idleLevel(c.tuner, v);
+        c.ev.details = "NO NXDN VOICE DECODED ON " + f;
+        countMissed("no NXDN voice decoded", c);
+        e.log("TG " + c.tg + ": no NXDN voice decoded on " + f + " MHz" + (v == null || Double.isNaN(v.signalDb) ? "" : String.format(Locale.ROOT, " (level %.1f dB%s)", v.signalDb,
+                Double.isNaN(idle) ? "" : String.format(Locale.ROOT, ", quietest listed channel %.1f dB", idle))));
     }
 
     /** Carrier margin over the idle channels' level: below it, nothing was transmitted on the voice channel. */
@@ -452,7 +469,8 @@ final class CallManager {
             boolean anyWaiting = false;
             for (ActiveCall c : e.callMap.values()) if (c.waiting && !c.ended) anyWaiting = true;
             for (ActiveCall c : new ArrayList<>(e.callMap.values())) {
-                if (c.conventional) { if (now - c.lastVoice > 1200) endCall(c, "timeout"); continue; }
+                // an NXDN call nothing is heard of yet stays while the control channel repeats its assignment
+                if (c.conventional) { if (now - c.lastVoice > 1200 && !(c.voiceFrames == 0 && now - c.assignedAt < NXDN_ASSIGNED_MS)) endCall(c, "timeout"); continue; }
                 if (c.peek && c.vd != null && now - c.peekSince > PEEK_MS) { stopPeek(c, "none sent within 3 s"); continue; }
                 if (c.vd != null) {
                     long silent = now - c.lastVoice;

@@ -107,7 +107,8 @@ public final class NxdnTrunkTests {
         List<Thread> all = List.of(go("second", NxdnTrunkTests::second), go("single", NxdnTrunkTests::single),
                 go("busy", NxdnTrunkTests::busy), go("search", NxdnTrunkTests::search), go("twice", NxdnTrunkTests::twice),
                 go("elsewhere", NxdnTrunkTests::elsewhere), go("share", NxdnTrunkTests::share), go("noise", NxdnTrunkTests::noise),
-                go("secondDeaf", NxdnTrunkTests::secondDeaf), go("firstDeaf", NxdnTrunkTests::firstDeaf));
+                go("secondDeaf", NxdnTrunkTests::secondDeaf), go("firstDeaf", NxdnTrunkTests::firstDeaf),
+                go("silent", NxdnTrunkTests::silent), go("fade", NxdnTrunkTests::fade), go("begins", NxdnTrunkTests::begins));
         for (Thread t : all) t.join();
         System.out.println("NxdnTrunkTests: " + pass + " passed, " + fail + " failed");
         System.exit(fail == 0 ? 0 : 1);
@@ -241,6 +242,68 @@ public final class NxdnTrunkTests {
             if (now.size() == 8) either++;
         }
         check(either == 80 && own == 10, "two receivers: all eight heard by one or the other in " + either + " passes of 80, the far one by the control receiver itself in " + own);
+    }
+
+    static float[][] cut(float[][] s, double from, double to) {
+        return new float[][]{Arrays.copyOfRange(s[0], (int) (from * 48_000), (int) (to * 48_000)), Arrays.copyOfRange(s[1], (int) (from * 48_000), (int) (to * 48_000))};
+    }
+    static long started(Run r) { synchronized (r.calls) { return r.calls.size(); } }
+
+    /** A call that is assigned again and again and not heard at all: one call, one missed call. */
+    static void silent() throws Exception {
+        Run r = new Run(1, List.of(CC, NEAR), List.of(new Tx(CC, NxdnAir.control(80, 300, 4001, 11, 0), 0, false), new Tx(CC, NxdnAir.control(40, 0, 0, 0, 0), 6.4, true)));
+        Thread.sleep(5_000);
+        check(started(r) == 1 && r.e.missed.isEmpty(), "silent call: one call while it is assigned: " + started(r));
+        Thread.sleep(6_500);
+        long n = r.e.missed.values().stream().mapToLong(Long::longValue).sum();
+        check(n == 1 && r.logged("no NXDN voice decoded") == 1, "silent call: counted as missed once: " + r.e.missed);
+        check(started(r) == 1 && r.logged("NXDN (untested) TG 300") == 1, "silent call: one line in the call log: " + started(r));
+        check(r.e.follows == 0 && r.calls.get(0).ended, "silent call: over once the assignments stop, not counted as decoded");
+        r.e.stop();
+    }
+
+    /** A call that fades for two seconds and comes back without its header: both parts have its talkgroup, and nothing follows the end. */
+    static void fade() throws Exception {
+        float[][] call = NxdnAir.call(300, 4001, 30);
+        Run r = new Run(1, List.of(CC, NEAR), List.of(new Tx(CC, NxdnAir.control(40, 300, 4001, 11, 0), 0, true),
+                new Tx(NEAR, cut(call, 0, 3.5), 1.5, false), new Tx(NEAR, cut(call, 5.5, call[0].length / 48_000.0 - 0.01), 7.0, false)));
+        Thread.sleep(16_000);
+        StringBuilder all = new StringBuilder(); boolean named = true;
+        synchronized (r.calls) { for (CallEvent c : r.calls) { all.append(" TG ").append(c.talkgroup).append(" from ").append(c.radioId); named &= c.talkgroup == 300 && c.radioId == 4001; } }
+        check(started(r) == 2 && named, "fading call: its two parts, both named:" + all);
+        check(r.logged("TG 0 from") == 0, "fading call: never TG 0");
+        check(r.e.missed.isEmpty(), "fading call: not missed: " + r.e.missed);
+        check(seconds(r, 300) > 5, String.format(Locale.ROOT, "fading call: %.1f s heard", seconds(r, 300)));
+        r.e.stop();
+    }
+
+    /** A call begins on a listed channel that was quiet for minutes, stronger than the control channel: the receiver is not restarted. */
+    static void begins() throws Exception {
+        java.util.concurrent.atomic.AtomicInteger asks = new java.util.concurrent.atomic.AtomicInteger();
+        class Src implements IqSource, IqSource.UsbRestartable {
+            public double sampleRate() { return 2_400_000; } public long centerHz() { return 453_150_000L; } public boolean tune(long hz) { return true; }
+            public String name() { return "test"; } public void start(Listener l) {} public void stop() {} public boolean running() { return true; }
+            public void requestUsbRestart(String why) { asks.incrementAndGet(); }
+        }
+        NativeEngine e = new NativeEngine(new App(Files.createTempDirectory("nx-begin")), new NativeEngine.Listener() {
+            public void callStarted(CallEvent ev) {} public void callUpdated(CallEvent ev) {} public void messages(int n, String last) {}
+        });
+        e.sys = new RadioSystem(); e.sys.kind = RadioSystem.NXDN_TRUNK;
+        Src src = new Src();
+        e.ccTuner = new Tuner(1, "T1", src, Tuner.Role.CONTROL); e.ccSource = src; e.tuners.add(e.ccTuner);
+        ChannelDecoder cc = e.nxdnDecoder(e.ccTuner, CC), quiet = e.nxdnDecoder(e.ccTuner, NEAR);
+        e.ccDecoders.clear(); e.ccDecoders.add(cc); e.ccDecoders.add(quiet);
+        long t = System.currentTimeMillis();
+        cc.signalDb = -47.6; cc.lastFrameAt = t;
+        quiet.samples = 48_000L * 300; quiet.spread = 800; quiet.syncPower = -48.9; quiet.signalDb = -46; quiet.lastFrameAt = t - 200_000;
+        check(quiet.carrierWithoutFrame(t), "a call begins: it looks like a signal without frames, as in the report");
+        for (int k = 0; k < 8; k++, t += 250) { cc.lastFrameAt = t; e.watchSync(t); }
+        check(asks.get() == 0 && quiet.syncResetTotal == 0, "a call begins: no reset and no receiver restart (" + quiet.syncResetTotal + ", " + asks.get() + ")");
+        for (int k = 0; k < 40; k++, t += 250) { cc.lastFrameAt = t; e.watchSync(t); }
+        check(asks.get() == 0 && quiet.syncResetTotal == 1, "ten seconds without a frame: its decoder is reset, the receiver is not restarted (" + quiet.syncResetTotal + ", " + asks.get() + ")");
+        t += 62_000;
+        for (int k = 0; k < 40; k++, t += 250) e.watchSync(t);
+        check(asks.get() >= 1, "nothing decoded on any channel: the receiver is restarted as before (" + asks.get() + ")");
     }
 
     /** A weak NXDN channel gone quiet is not a signal without frames; one with a carrier the decoder cannot read is. */
