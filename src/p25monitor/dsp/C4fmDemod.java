@@ -42,6 +42,12 @@ public final class C4fmDemod extends SymbolDemod {
     // symbol clock
     boolean locked;
     double nextT;           // absolute sample time of the next symbol decision
+    /**
+     * How far the symbol clock may move from the last sync (samples), and how much further for each sample since (a receiver
+     * and transmitter together are less than 100 ppm off).
+     */
+    static final double CLOCK_SLACK = 2, CLOCK_DRIFT = 1e-4;
+    double clockMoved;      // samples the symbol clock has been moved since the last sync
     double dc, scale = 600; // Hz offset and Hz per level unit
     float prevLevel;
     double lastSyncAt = -1e9;
@@ -210,9 +216,15 @@ public final class C4fmDemod extends SymbolDemod {
         if (wasLocked && Math.signum(a) == Math.signum(scale)) { dc = 0.5 * dc + 0.5 * b; scale = 0.5 * scale + 0.5 * a; }
         else { dc = b; scale = a; }
         freqErrorHz = dc;
+        // the sync's last symbol, if our clock was late and has not read it: the receiver counts symbols
+        if (wasLocked && nextT < tp + SPS / 2.0) {
+            float v = (float) ((at(tp) - dc) / scale);
+            sink.symbol(v >= 2 ? 1 : v >= 0 ? 0 : v >= -2 ? 2 : 3, v);
+        }
         locked = true;
         lastSyncAt = tp;
         nextT = tp + SPS;
+        clockMoved = 0;
         prevLevel = syncLevels[L - 1];
         lastQuality = r0;
         syncs++;
@@ -230,6 +242,12 @@ public final class C4fmDemod extends SymbolDemod {
         float e = (v - prevLevel) * mid;
         double adj = -0.012 * e;
         if (adj > 0.3) adj = 0.3; else if (adj < -0.3) adj = -0.3;
+        // a transmitter's clock cannot have moved further than this since the last sync: in a fade, noise would walk ours
+        // a whole symbol away, and everything up to the next sync would be lost
+        double most = CLOCK_SLACK + CLOCK_DRIFT * (t - lastSyncAt);
+        double moved = Math.max(-most, Math.min(most, clockMoved + adj));
+        adj = moved - clockMoved;
+        clockMoved = moved;
         // slow decision-directed tracking of DC (frequency drift) and deviation
         dc += 0.002 * (v - ideal) * scale;
         prevLevel = v;

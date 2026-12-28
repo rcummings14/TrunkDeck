@@ -97,7 +97,8 @@ public final class VoicePathTests {
     public static int[] fll() {
         int nac = 0x2D5;
         byte[][] imbe = new byte[9][18];
-        for (int f = 0; f < 9; f++) for (int i = 0; i < 18; i++) imbe[f][i] = (byte) (f * 31 + i * 7);
+        Random v = new Random(11);   // coded like real voice: other bytes would be "repaired"
+        for (int f = 0; f < 9; f++) { int[] u = new int[88]; for (int b = 0; b < 88; b++) u[b] = v.nextInt(2); imbe[f] = p25monitor.edacs.ProVoice.toP25Frame(u); }
         List<int[]> parts = new ArrayList<>();
         for (int l = 0; l < 30; l++) parts.add(l % 2 == 0 ? P25Framer.buildLdu(nac, P25Framer.DUID_LDU1, imbe, P25Framer.hexbits(new byte[]{0, 0, 0, 0, 0x03, (byte) 0xE9, 0x10, 0x20, 0x30}, 12))
                 : P25Framer.buildLdu(nac, P25Framer.DUID_LDU2, imbe, P25Framer.hexbits(new byte[]{0, 0, 0, 0, 0, 0, 0, 0, 0, (byte) 0x80, 0, 0}, 16)));

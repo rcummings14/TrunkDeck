@@ -35,6 +35,34 @@ public final class P25Framer implements C4fmDemod.Sink {
     final Listener listener;
     public volatile int expectedNac = -1;     // -1 = accept any
     public volatile boolean enforceNac = false;
+    /** The symbols come from the CQPSK demodulator (their levels are phases). */
+    public boolean psk;
+    /** Wrong signs among the 24 sync symbols with which a unit is still taken to be where it was expected (static: about 12). */
+    static final int SYNC_SIGNS = 5;
+    /** How well a NID must fit the received levels to be taken (1 = exactly, static: 0 +/- 0.13). */
+    static final double NID_FIT = 0.5;
+    /** Voice units in a row taken on their place alone. */
+    static final int MOST_BLIND = 1;
+    // The transmission as it goes on. Units follow each other without a gap, each starting on a multiple of 36 symbols, so
+    // the next one's place is known even when its sync cannot be found.
+    /** The unit before this one (its DUID), while this one is where it was expected; -1 = none. */
+    private int runLast = -1;
+    /**
+     * The NAC of the last NID that could be corrected, and the one known for certain: the channel's own, or heard twice in a
+     * row. -1 = none.
+     */
+    private int heardNac = -1, runNac = -1;
+    /** Waiting for the end of the current unit's last 36 symbols. */
+    private boolean closing;
+    /** This unit's sync was not found by the demodulator: it is being read where it should be. */
+    private boolean unseen;
+    /** Voice units since the last one whose NID could be read, and: this unit has no readable NID. */
+    private int blind;
+    private boolean noNid;
+    /** Voice frames are repaired from their signal levels before they are passed on. */
+    private final SoftVoice softVoice = new SoftVoice();
+    /** The voice frames of the last LDU as they were received, before any repair (for judging the signal). */
+    public byte[][] received = new byte[0][];
     final byte[] bits = new byte[1800];
     final float[] levels = new float[900];
     int nbits, dibitIndex, need, duid, nac, blocks;
@@ -55,10 +83,39 @@ public final class P25Framer implements C4fmDemod.Sink {
     public boolean abort() {
         boolean voice = active && (duid == DUID_LDU1 || duid == DUID_LDU2);
         active = false;
+        runLast = -1; closing = false;
         return voice;
     }
 
     @Override public void sync(float quality) {
+        // where the last unit ended? (the demodulator's symbols may be one or two off here)
+        boolean expected = active && (unseen && duid < 0 && nbits <= 52 || closing && dibitIndex % 36 >= 34);
+        if (!expected) runLast = -1;
+        closing = false;
+        unseen = false;
+        start();
+    }
+
+    /** The current unit is complete: the next one starts at the next multiple of 36 symbols. */
+    private void unitEnd() {
+        if (!active) return;
+        runLast = duid;
+        if (duid != DUID_HDU && duid != DUID_LDU1 && duid != DUID_LDU2 && duid != DUID_TSDU) { active = false; runLast = -1; return; }
+        closing = true;
+        if (dibitIndex % 36 == 0) expect();
+    }
+
+    /** Reads the next unit where it should be; if the demodulator finds its sync, {@link #sync} starts it again. */
+    private void expect() {
+        start();
+        closing = false;
+        unseen = true;
+        dibitIndex = 0;
+        nbits = 0;
+    }
+
+    private void start() {
+        noNid = false;
         active = true;
         dibitIndex = 24;
         long fs = 0x5575F5FF77FFL;
@@ -73,6 +130,7 @@ public final class P25Framer implements C4fmDemod.Sink {
     @Override public void symbol(int dibit, float level) {
         if (!active) return;
         int idx = dibitIndex++;
+        if (closing) { if (dibitIndex % 36 == 0) expect(); return; }
         if ((idx + 1) % 36 == 0) return; // status symbol
         levels[nbits >> 1] = level;
         bits[nbits++] = (byte) (dibit >> 1);
@@ -86,9 +144,31 @@ public final class P25Framer implements C4fmDemod.Sink {
             long w = 0;
             for (int i = 48; i < 112; i++) w = (w << 1) | bits[i];
             int r = Fec.nidDecode(w, expectedNac, 9);
+            int signs = 0;
+            for (int k = 0; k < 24; k++) if ((levels[k] > 0) != ((0x5575F5FF77FFL >> (46 - 2 * k) & 3) == 1)) signs++;
+            boolean seen = !unseen || signs <= SYNC_SIGNS;
+            // without a sync, only the NAC heard so far is believed
+            if (unseen && r >= 0 && r >> 12 != heardNac) r = -1;
+            boolean corrected = r >= 0;
+            if (r < 0) r = likelyNid(w, seen);
+            if (r < 0 && voiceRun() && blind < MOST_BLIND) {
+                // a fade over the sync and NID only: voice goes on as it was
+                blind++;
+                noNid = true;
+                nidBad++; fecBits += 64; fecErrors += 16;
+                duid = runLast == DUID_LDU1 ? DUID_LDU2 : DUID_LDU1;
+                need = 1680;
+                return;
+            }
+            if (r < 0 && unseen) { active = false; runLast = -1; return; }
             if (r < 0) { nidBad++; fecBits += 64; fecErrors += 16; active = false; listener.nidError(); return; }
             int data = r >>> 8;
             nac = data >> 4; duid = data & 0xf;
+            if (corrected) {
+                if (nac == heardNac || nac == expectedNac) runNac = nac;
+                heardNac = nac;
+            }
+            blind = 0;
             if (enforceNac && expectedNac >= 0 && nac != expectedNac) { nidBad++; active = false; return; }
             nidOk++; frames++;
             fecBits += 64; fecErrors += r & 0xff;
@@ -114,20 +194,49 @@ public final class P25Framer implements C4fmDemod.Sink {
                 if (b == null || !Fec.crc16Ok(b)) {
                     tsbkBad++;
                     listener.tsbkError();
-                    if (blocks < 3) need += 196; else active = false;
+                    if (blocks < 3) need += 196; else unitEnd();
                     return;
                 }
                 tsbkOk++;
                 Tsbk t = new Tsbk(b, nac);
                 listener.tsbk(t);
-                if (t.lastBlock || blocks >= 3) active = false; else need += 196;
+                if (t.lastBlock || blocks >= 3) unitEnd(); else need += 196;
             }
-            case DUID_LDU1, DUID_LDU2 -> { ldu(); active = false; }
-            case DUID_HDU -> { listener.hdu(nac); active = false; }
+            case DUID_LDU1, DUID_LDU2 -> { ldu(); unitEnd(); }
+            case DUID_HDU -> { listener.hdu(nac); unitEnd(); }
             case DUID_TDULC -> { tdulc(); active = false; }
             case DUID_PDU -> pdu();
             default -> active = false;
         }
+    }
+
+    /** The last unit was part of a voice transmission, so another voice unit or its end follows. */
+    private boolean voiceRun() { return runLast == DUID_HDU || runLast == DUID_LDU1 || runLast == DUID_LDU2; }
+
+    private static final int[] AFTER_VOICE = {DUID_LDU1, DUID_LDU2, DUID_TDU, DUID_TDULC}, AFTER_TSDU = {DUID_TSDU, DUID_PDU},
+            ANY_UNIT = {DUID_HDU, DUID_TDU, DUID_LDU1, DUID_TSDU, DUID_LDU2, DUID_PDU, DUID_TDULC};
+
+    /**
+     * The NID from how sure its bits are, for one that cannot be corrected: the NAC is known from before, and only a few kinds
+     * of unit can follow the last one. As {@link Fec#nidDecode}.
+     */
+    private int likelyNid(long received, boolean seen) {
+        int known = runNac >= 0 ? runNac : expectedNac;
+        if (known < 1 || known > 4094) return -1;                                            // (a steady tone reads as 0 or 4095)
+        double[] sure = new double[64];
+        double all = 0;
+        for (int s = 0; s < 32; s++) if (psk) SoftVoice.psk(levels[24 + s], sure, 2 * s); else SoftVoice.c4fm(levels[24 + s], sure, 2 * s);
+        for (double v : sure) all += Math.abs(v);
+        int best = -1;
+        double fit = 0;
+        for (int d : voiceRun() ? AFTER_VOICE : runLast == DUID_TSDU ? AFTER_TSDU : ANY_UNIT) {
+            long w = Fec.nidEncode(known << 4 | d);
+            double s = 0;
+            for (int k = 0; k < 64; k++) s += (w >> (63 - k) & 1) != 0 ? sure[k] : -sure[k];
+            s /= Math.max(all, 1e-9);
+            if (s > fit) { fit = s; best = (known << 4 | d) << 8 | Long.bitCount(received ^ w); }
+        }
+        return fit >= (seen ? NID_FIT : NID_FIT + 0.1) ? best : -1;
     }
 
     /** Decodes one 1/2-rate trellis block at a status-free bit offset (hard decision, then soft), or null. errOut[0] = hard metric. */
@@ -175,11 +284,20 @@ public final class P25Framer implements C4fmDemod.Sink {
     }
 
     void ldu() {
-        byte[][] frames = new byte[9][18];
+        // taken on its place alone, and static: the transmission has ended
+        if (noNid && (psk ? SoftVoice.pskSpread(levels, 56, 784) > SoftVoice.PSK_STATIC : SoftVoice.c4fmSpread(levels, 56, 784) > SoftVoice.C4FM_STATIC)) {
+            runLast = -1; active = false;
+            return;
+        }
+        byte[][] frames = new byte[9][], raw = new byte[9][18];
+        double[] sure = new double[144];
         for (int f = 0; f < 9; f++) {
             int o = IMBE_OFFSETS[f];
-            for (int i = 0; i < 144; i++) if (bits[o + i] != 0) frames[f][i >> 3] |= (byte) (0x80 >> (i & 7));
+            for (int i = 0; i < 144; i++) if (bits[o + i] != 0) raw[f][i >> 3] |= (byte) (0x80 >> (i & 7));
+            for (int i = 0; i < 144; i += 2) if (psk) SoftVoice.psk(levels[(o + i) / 2], sure, i); else SoftVoice.c4fm(levels[(o + i) / 2], sure, i);
+            frames[f] = softVoice.repair(raw[f], sure);
         }
+        received = raw;
         int[] hex = new int[24];
         int[] e = new int[1];
         int w = 0;
@@ -194,10 +312,10 @@ public final class P25Framer implements C4fmDemod.Sink {
         EncryptionSync ess = null;
         if (duid == DUID_LDU1) {
             int[] c = hex.clone();
-            if (rs2412.decode(c) >= 0) lc = new LinkControl(c);
+            if (!noNid && rs2412.decode(c) >= 0) lc = new LinkControl(c);
         } else {
             int[] c = hex.clone();
-            if (rs2416.decode(c) >= 0) ess = new EncryptionSync(c);
+            if (!noNid && rs2416.decode(c) >= 0) ess = new EncryptionSync(c);
         }
         listener.ldu(nac, duid, frames, lc, ess);
     }

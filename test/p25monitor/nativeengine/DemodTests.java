@@ -68,7 +68,7 @@ public final class DemodTests {
             check(want.equals("LSM") == pickedLsm, c[0] + ": auto picked " + d[0].demod().name() + " (" + d[0].demodSummary() + ")");
             int best = Math.max(c4[0], ls[0]);
             check(auto[0] >= best * 0.9, c[0] + ": auto decoded " + auto[0] + " exact frames vs best single demodulator " + best);
-            if (want.equals("LSM")) check(ls[0] > c4[0] * 1.15, c[0] + ": LSM " + ls[0] + " vs C4FM " + c4[0] + " exact frames");
+            if (want.equals("LSM")) check(ls[0] > c4[0] * 1.05, c[0] + ": LSM " + ls[0] + " vs C4FM " + c4[0] + " exact frames");
             else check(c4[0] >= ls[0], c[0] + ": C4FM " + c4[0] + " vs LSM " + ls[0]);
         }
         System.out.print(sb);

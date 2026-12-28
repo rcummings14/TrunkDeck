@@ -78,6 +78,9 @@ public final class Channelizer {
         sr = Math.cos(w); si = Math.sin(w);
     }
 
+    /** Changes the width of the final channel filter (at most the one it was made with). */
+    public void setCutoff(double cutoffHz) { channel.setTaps(Fir.lowpass(73, Math.min(cutoffHz, 22000), OUT_RATE)); }
+
     public double offset() { return offsetHz; }
 
     /** Processes n complex samples (I/Q arrays). Output arrays must hold n * 48000 / inRate + 4 samples. */

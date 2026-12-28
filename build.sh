@@ -68,6 +68,7 @@ if [ "${1:-}" = "test" ]; then
   "$JAVA" ${TEST_OPTS:-} -cp build/classes${CPS}build/test p25monitor.nxdn.NxdnDecoderTests   # NXDN decoder: NXDN48/96 calls, voice, deviation, noise, control channel
   "$JAVA" -Djava.awt.headless=true ${TEST_OPTS:-} -cp build/classes${CPS}build/test${CPS}lib/flatlaf-3.5.4.jar p25monitor.nativeengine.NxdnEngineTests   # NXDN calls in the engine, Type-C channel resolution (1.7.6)
   "$JAVA" -Djava.awt.headless=true ${TEST_OPTS:-} -cp build/classes${CPS}build/test${CPS}lib/flatlaf-3.5.4.jar p25monitor.nativeengine.NxdnTrunkTests   # NXDN trunking on simulated receivers: second receiver, search during a call, counters
+  "$JAVA" -Djava.awt.headless=true ${TEST_OPTS:-} -cp build/classes${CPS}build/test${CPS}lib/flatlaf-3.5.4.jar p25monitor.nativeengine.WeakSignalTests   # P25 voice from weak, fading and distorted signals
   "$JAVA" -Djava.awt.headless=true ${TEST_OPTS:-} -cp build/classes${CPS}build/test${CPS}lib/flatlaf-3.5.4.jar p25monitor.NxdnSystemsPageTests   # Systems page NXDN channel table (1.7.6)
   "$JAVA" ${TEST_OPTS:-} -cp build/classes${CPS}build/test p25monitor.analog.AnalogTests   # analog FM squelch, every CTCSS tone, tone squelch (1.7.6)
   "$JAVA" ${TEST_OPTS:-} -cp build/classes${CPS}build/test p25monitor.analog.SquelchToneTests   # adjustable analog squelch level, CTCSS tone formats (206.5 PL, 206,5)

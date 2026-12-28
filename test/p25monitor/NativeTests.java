@@ -293,7 +293,12 @@ public class NativeTests {
         return r;
     }
 
-    static byte[][] randomImbe() { byte[][] f = new byte[9][18]; for (byte[] x : f) R.nextBytes(x); return f; }
+    /** Random voice, coded like real frames (random bytes would be "repaired"). */
+    static byte[][] randomImbe() {
+        byte[][] v = new byte[9][];
+        for (int f = 0; f < 9; f++) { int[] u = new int[88]; for (int b = 0; b < 88; b++) u[b] = R.nextInt(2); v[f] = p25monitor.edacs.ProVoice.toP25Frame(u); }
+        return v;
+    }
 
     static int[] lcHex(int tg, int src, int so) {
         byte[] lc = {0, 0, (byte) so, 0, (byte) (tg >> 8), (byte) tg, (byte) (src >> 16), (byte) (src >> 8), (byte) src};

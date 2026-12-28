@@ -40,6 +40,15 @@ final class ChannelDecoder {
     static final double AFC_LIMIT_HZ = 15000, ANCHOR_RANGE_HZ = 1500;
     /** The DMR equalizer tops out near ±1.3 kHz. A reading inside this is left to it. */
     static final double DMR_AFC_RAIL_HZ = 1100;
+    /**
+     * The channel filter while a signal is sought, and once P25 Phase 1 frames come in on frequency. Their signal fits the
+     * narrow one, and an FM discriminator breaks up in noise the later the less of it comes in.
+     */
+    static final double WIDE_HZ = 6250, NARROW_HZ = 5000;
+    /** How far off the carrier may be for the narrow filter, and how long after the last frame it stays (samples). */
+    static final double NARROW_OFF_HZ = 400;
+    static final long NARROW_HOLD = 48_000;
+    private boolean narrow;
     /** Hold the FLL once frames were decoded (false only to reproduce the 1.2.0 behaviour in tests). */
     static boolean holdAfterLock = !Boolean.getBoolean("trunkdeck.fllNoHold");
     static final int WINDOW = 24000;           // 0.5 s of 48 kHz samples per demodulator comparison
@@ -61,6 +70,8 @@ final class ChannelDecoder {
     /** Input-sample count before another DMR carrier step is allowed. */
     private long dmrAfcHoldUntil;
     volatile long lastFrameAt, lastTsbkAt;
+    /** When the present run of control messages began (no pause over 1.5 s). */
+    volatile long firstTsbkAt;
     volatile long lastNidSampleAt = -1_000_000;
     /** A DMR or NXDN decoder on this channel has synced at least once. */
     volatile boolean digitalLocked;
@@ -113,7 +124,7 @@ final class ChannelDecoder {
                 public void pdu(Pdu p) { if (fresh(p.data.length > 0 ? p.data : p.header, Demod.this)) { lastTsbkAt = System.currentTimeMillis(); out.pdu(p); } }
                 public void tsbkError() { if (active == Demod.this) out.tsbkError(); }
                 public void ldu(int n, int duid, byte[][] imbe, P25Framer.LinkControl lc, P25Framer.EncryptionSync ess) {
-                    if (!decided()) { voiceErr += voiceErrors(imbe); ldus++; }
+                    if (!decided()) { voiceErr += voiceErrors(framer().received); ldus++; }
                     if (active == Demod.this || takeOver(Demod.this)) out.ldu(n, duid, imbe, lc, ess);
                 }
                 public void hdu(int n) { if (active == Demod.this) out.hdu(n); }
@@ -122,6 +133,7 @@ final class ChannelDecoder {
                 public void nidError() { if (active == Demod.this) out.nidError(); }
             });
             framer.expectedNac = nac;
+            framer.psk = lsm;
             demod = lsm ? new CqpskDemod(this) : new C4fmDemod(this);
         }
         /** Phase 2: H-DQPSK at 6000 baud into the TDMA framer. */
@@ -131,7 +143,9 @@ final class ChannelDecoder {
             demod = CqpskDemod.phase2(this);
         }
         String name() { return demod.name(); }
+        private P25Framer framer() { return framer; }
         @Override public void sync(float q) {
+            if (otherMode()) return;
             if (p2f != null) p2f.syncEvent(); else framer.sync(q);
             if (active != this) return;
             syncPower = Double.isNaN(syncPower) ? power : 0.7 * syncPower + 0.3 * power;
@@ -145,7 +159,7 @@ final class ChannelDecoder {
                 trace(String.format(java.util.Locale.ROOT, "AFC e=%+.0f -> afc %+.0f", e, afcHz));
             }
         }
-        @Override public void symbol(int dibit, float level) { if (p2f != null) p2f.symbol(dibit); else framer.symbol(dibit, level); }
+        @Override public void symbol(int dibit, float level) { if (otherMode()) return; if (p2f != null) p2f.symbol(dibit); else framer.symbol(dibit, level); }
     }
 
     /**
@@ -336,10 +350,31 @@ final class ChannelDecoder {
         if (type2 != null && m > 0) type2.baseband(oi, oq, m);
         if (edacs != null && m > 0) edacs.baseband(oi, oq, m);
         if (provoice != null && m > 0) provoice.baseband(oi, oq, m);
+        if (otherMode() && lastFrameAt != levelFrameAt) {   // a frame of its own came in: that is the level of a signal here
+            levelFrameAt = lastFrameAt;
+            syncPower = Double.isNaN(syncPower) ? power : 0.7 * syncPower + 0.3 * power;
+        }
         samples += m;
         applyDmrCarrier(m);
         fll();
+        fitFilter();
         if (samples - windowAt >= WINDOW) { windowAt = samples; compare(); }
+    }
+
+    /**
+     * Another mode's receiver is on this channel. The P25 demodulators then only measure the carrier's offset: a frame sync they
+     * take from noise or from the other mode must not count as a signal, move the filter or set the channel's level.
+     */
+    private boolean otherMode() { return !anyMode && (dmr != null || nxdn != null || ysf != null || type2 != null || edacs != null || provoice != null); }
+    /** This channel is listened to in every mode at once, P25 too, to find out what it is ({@link SignalProbe}). */
+    boolean anyMode;
+    private long levelFrameAt;
+
+    /** Narrows the channel filter around a P25 Phase 1 signal that is being decoded, and widens it to find one. */
+    private void fitFilter() {
+        boolean fit = p2 == null && analog == null && !otherMode() && samples - lastNidSampleAt < NARROW_HOLD
+                && Math.abs(frequencyError() - afcHz) < (narrow ? 1.5 * NARROW_OFF_HZ : NARROW_OFF_HZ);
+        if (fit != narrow) { narrow = fit; ch.setCutoff(fit ? NARROW_HZ : WIDE_HZ); }
     }
 
     /** Every 0.5 s: update each demodulator's error rate and switch to the better one (with hysteresis). */
@@ -389,11 +424,16 @@ final class ChannelDecoder {
         trace(String.format(java.util.Locale.ROOT, "DMR AFC e=%+.0f -> afc %+.0f", e, afcHz));
     }
 
+    /** Spread (Hz) of the discriminator over the last half second or so, NaN before the first: about 2650 on noise, 1200 on a signal. */
+    static final double NOISE_SPREAD = 2200;
+    volatile double spread = Double.NaN;
+
     /** Pre-sync frequency-locked loop on the mean discriminator output (100 ms windows). */
     void fll() {
         SymbolDemod d = paths[0].demod;
         if (d.discN < 4800) return;
         double mean = d.discSum / d.discN, sd = Math.sqrt(Math.max(0, d.discSq / d.discN - mean * mean));
+        spread = Double.isNaN(spread) ? sd : 0.8 * spread + 0.2 * sd;
         for (Demod pa : paths) { pa.demod.discSum = 0; pa.demod.discSq = 0; pa.demod.discN = 0; }
         // frame-synced: the AFC is more precise. (Raw CQPSK syncs don't count: a carrier 6-9 kHz off aliases to a
         // plausible rotation per symbol, so only decoded frames or the C4FM sync prove the filter is on the carrier.)
@@ -489,10 +529,11 @@ final class ChannelDecoder {
 
     /**
      * The channel is still at about the level it had while frames were decoding, but nothing has framed for a long
-     * time. A channel that has never framed only counts when the level is high, so a quiet channel is left alone.
+     * time. A channel that has never framed only counts when the level is high, so a quiet channel is left alone. So is one
+     * with nothing but noise on it: where a signal is weak, the noise is hardly below its level.
      */
     boolean carrierWithoutFrame(long now) {
-        if (Double.isNaN(signalDb) || samples < 48_000L * 20) return false;
+        if (Double.isNaN(signalDb) || samples < 48_000L * 20 || spread > NOISE_SPREAD) return false;
         long quiet = Long.getLong("trunkdeck.syncQuietMs", 90_000L);
         if (lastFrameAt > 0) {
             if (now - lastFrameAt < quiet) return false;

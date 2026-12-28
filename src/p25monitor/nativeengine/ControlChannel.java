@@ -453,6 +453,8 @@ final class ControlChannel {
 
     /** Since when the search has waited for NXDN calls on the control tuner to end, 0 when it is not waiting. */
     private long nxdnHeldAt;
+    /** Whose turn it is in the search over the listed NXDN channels. */
+    private long nxdnTurn;
 
     /**
      * No control data for 6 s: the site uses one control channel at a time (main or alternate). If a listed control
@@ -476,7 +478,14 @@ final class ControlChannel {
                 buildDecoders(NativeEngine.parseNac(e.sys == null ? "" : e.sys.nac));
             }
             List<Long> missing = new ArrayList<>();
-            for (long f : e.ccFreqs) { boolean has = false; for (ChannelDecoder d : e.ccDecoders) if (d.freqHz == f) has = true; if (!has) missing.add(f); }
+            for (long f : e.ccFreqs) { boolean has = e.nxdnWatched(f); for (ChannelDecoder d : e.ccDecoders) if (d.freqHz == f) has = true; if (!has) missing.add(f); }
+            if (e.sys != null && e.sys.nxdnTrunk() && !e.ccFreqs.isEmpty()) {
+                if (missing.isEmpty()) return;
+                // any listed channel may be the control channel, or carry a call: each gets its share of the time
+                long next = e.ccFreqs.get((int) (nxdnTurn++ % e.ccFreqs.size()));
+                if (!missing.contains(next)) return;
+                missing = List.of(next);
+            }
             if (missing.isEmpty() && e.ccGroups.size() <= 1) return;   // every control channel already has a decoder
             long target;
             String what;
@@ -485,7 +494,9 @@ final class ControlChannel {
                 List<Long> g = new ArrayList<>(e.ccFreqs);                  // cover all listed CCs if they fit, else just f
                 Collections.sort(g);
                 long all = TunerPlanner.plan(g, Map.of(), x -> false, e.ccTuner.halfSpan(), e.ccTuner.dcGuard, 0);
-                target = all > 0 ? all : TunerPlanner.plan(List.of(f), Map.of(), x -> false, e.ccTuner.halfSpan(), e.ccTuner.dcGuard, 0);
+                Map<Long, Double> others = new HashMap<>();                // and as many of the others as fit beside f
+                for (long o : e.ccFreqs) if (o != f) others.put(o, 1.0);
+                target = all > 0 ? all : TunerPlanner.plan(List.of(f), others, x -> false, e.ccTuner.halfSpan(), e.ccTuner.dcGuard, 0);
                 long dmr = dmrCentre(all > 0 ? g : List.of(f));
                 if (dmr > 0) target = dmr;
                 what = NativeEngine.mhz(f) + " MHz";

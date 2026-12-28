@@ -60,6 +60,7 @@ public final class SignalProbe {
             }
             public void ldu(int n, int duid, byte[][] imbe, P25Framer.LinkControl lc, P25Framer.EncryptionSync ess) { p25Ldu++; if (nac < 0) nac = n; }
         }, 0);
+        std.anyMode = true;
         std.dmr = new p25monitor.dmr.DmrDecoder(freqHz, -1, 0, null, freqHz, List.of(freqHz), new p25monitor.dmr.DmrDecoder.Listener() {
             public void group(long hz, int slot, int cc, int tg, int src, byte[][] ambe) { dmrMsgs++; if (cc >= 0) colorCode = cc; }
             public void unit(long hz, int slot, int cc, int target, int src) { dmrMsgs++; if (cc >= 0) colorCode = cc; }

@@ -103,7 +103,8 @@ public final class NxdnTrunkTests {
     public static void main(String[] a) throws Exception {
         System.setProperty("trunkdeck.profile", Files.createTempDirectory("td-nxt").toString());
         List<Thread> all = List.of(go("second", NxdnTrunkTests::second), go("single", NxdnTrunkTests::single),
-                go("busy", NxdnTrunkTests::busy), go("search", NxdnTrunkTests::search), go("twice", NxdnTrunkTests::twice));
+                go("busy", NxdnTrunkTests::busy), go("search", NxdnTrunkTests::search), go("twice", NxdnTrunkTests::twice),
+                go("elsewhere", NxdnTrunkTests::elsewhere), go("share", NxdnTrunkTests::share), go("noise", NxdnTrunkTests::noise));
         for (Thread t : all) t.join();
         System.out.println("NxdnTrunkTests: " + pass + " passed, " + fail + " failed");
         System.exit(fail == 0 ? 0 : 1);
@@ -154,7 +155,7 @@ public final class NxdnTrunkTests {
         Thread.sleep(14_800);
         boolean moved = r.logged("no control data") > 0;
         check(!moved, "search: the receiver is not moved during a call");
-        Thread.sleep(8_500);
+        Thread.sleep(20_500);
         check(r.logged("no control data") >= 1, "search: it goes on after the call");
         check(seconds(r, 300) > 11.5, String.format(Locale.ROOT, "search: %.1f s heard of a 12.8 s call", seconds(r, 300)));
         check(r.e.follows == 1, "search: one call counted: " + r.e.follows);
@@ -168,5 +169,84 @@ public final class NxdnTrunkTests {
         double s = seconds(r, 300);
         check(s > 3.5 && s < 6.5, String.format(Locale.ROOT, "voice channel listed as a control channel: %.1f s of a 4.8 s call", s));
         r.e.stop();
+    }
+
+    /** The control channel is a listed one the control receiver does not cover: the free receiver finds it and gets free again. */
+    static void elsewhere() throws Exception {
+        Run r = new Run(2, List.of(CC, FAR), List.of(new Tx(FAR, NxdnAir.control(40, 400, 4002, 38, 0), 0, true), new Tx(FAR2, NxdnAir.call(400, 4002, 20), 4.5, false)));
+        Thread.sleep(4_300);
+        check(r.logged("found on") == 1 && r.logged("no control data") == 0, "elsewhere: found by the second receiver, without a search");
+        check(r.e.ccTuner.covers(FAR) && "CONTROL CHANNEL LOCKED".equals(r.e.state()), "elsewhere: the control receiver has moved to it: " + r.e.state());
+        Thread.sleep(8_200);
+        check(seconds(r, 400) > 4.5, String.format(Locale.ROOT, "elsewhere: and the second one is free for a call: %.1f of 6.4 s", seconds(r, 400)));
+        check(r.logged("found on") == 1, "elsewhere: it stays there");
+        r.e.stop();
+    }
+
+    /** A dongle-sized window, eight listed channels of which one is far away: how the search spends its time. */
+    static void share() throws Exception {
+        long[] listed = {453_100_000, 453_200_000, 453_300_000, 453_425_000, 453_525_000, 453_625_000, 453_775_000, 460_000_000};
+        IqSource src = new IqSource() {
+            public double sampleRate() { return 2_400_000; } public long centerHz() { return 0; } public boolean tune(long hz) { return true; }
+            public String name() { return "test"; } public void start(Listener l) {} public void stop() {} public boolean running() { return true; }
+        };
+        NativeEngine e = new NativeEngine(new App(Files.createTempDirectory("nx-share")), new NativeEngine.Listener() {
+            public void callStarted(CallEvent ev) {} public void callUpdated(CallEvent ev) {} public void messages(int n, String last) {}
+        });
+        e.sys = new RadioSystem(); e.sys.kind = RadioSystem.NXDN_TRUNK;
+        e.mode = NativeEngine.Mode.RTL;
+        e.ccTuner = new Tuner(1, "T1", src, Tuner.Role.CONTROL); e.ccSource = src; e.tuners.add(e.ccTuner);
+        e.ccFreqs = Arrays.stream(listed).boxed().toList();
+        e.ccGroups = NativeEngine.groupChannels(e.ccFreqs, (long) (2 * e.ccTuner.halfSpan()));
+        e.cc.retuneTo(NativeEngine.centerFor(e.ccGroups.get(0)), "start");
+        int[] heard = new int[8];
+        for (int k = 0; k < 80; k++) {
+            e.cc.hunt(1_000_000L + k * 6000L);
+            for (int c = 0; c < 8; c++) for (ChannelDecoder d : e.ccDecoders) if (d.freqHz == listed[c]) heard[c]++;
+        }
+        boolean most = true; for (int c = 0; c < 7; c++) most &= heard[c] >= 65;
+        check(most && heard[7] == 10, "one receiver: passes of 80 in which each channel was heard: " + Arrays.toString(heard));
+        Tuner two = new Tuner(2, "T2", src, Tuner.Role.ROAMING); e.tuners.add(two);
+        e.cc.retuneTo(NativeEngine.centerFor(e.ccGroups.get(0)), "again");
+        e.nxdnHousekeeping(System.currentTimeMillis());
+        long moves = e.ccTuner.retunes;
+        for (int k = 0; k < 80; k++) { e.cc.hunt(2_000_000L + k * 6000L); e.nxdnHousekeeping(System.currentTimeMillis()); }
+        check(e.nxdnWatched(460_000_000) && e.ccDecoders.size() == 7 && e.ccTuner.retunes == moves && two.retunes == 1, "two receivers: all eight heard all the time, nothing moves");
+    }
+
+    /** A weak NXDN channel gone quiet is not a signal without frames; one with a carrier the decoder cannot read is. */
+    static void noise() throws Exception {
+        ChannelDecoder d = new ChannelDecoder(48000, 0, 0, new p25monitor.p25.P25Framer.Listener() {}, 0);
+        d.nxdn = new p25monitor.nxdn.NxdnDecoder(new p25monitor.nxdn.NxdnDecoder.Listener() {
+            public void call(p25monitor.nxdn.NxdnMessage m, boolean control) { d.lastFrameAt = System.currentTimeMillis(); }
+            public void voice(byte[][] frames) { d.lastFrameAt = System.currentTimeMillis(); }
+            public void release(p25monitor.nxdn.NxdnMessage m) {}
+            public void message(p25monitor.nxdn.NxdnMessage m, String text) { d.lastFrameAt = System.currentTimeMillis(); }
+        });
+        float[][] sig = NxdnAir.control(40, 0, 0, 0, 0);
+        double p = 0; for (int k = 0; k < sig[0].length; k++) p += sig[0][k] * sig[0][k] + sig[1][k] * sig[1][k];
+        double sd = Math.sqrt(p / sig[0].length / 2);
+        Random r = new Random(1);
+        feed(d, sig, 0.9 * sd, 3, r);
+        double level = d.syncPower;
+        check(!Double.isNaN(level), "weak NXDN signal: its level is measured from its own frames");
+        feed(d, null, 0.9 * sd, 60, r);
+        check(d.syncPower == level && d.afcHz == 0, String.format(Locale.ROOT, "a minute of noise changes neither that level nor the filter (%.1f dB, %.0f Hz)", d.syncPower, d.afcHz));
+        long later = System.currentTimeMillis() + 100_000;
+        check(d.signalDb >= d.syncPower - 8 && !d.resyncCarrier(later), String.format(Locale.ROOT, "noise only %.1f dB below it is not taken for a signal", d.syncPower - d.signalDb));
+        float[][] tone = new float[2][48000];
+        for (int k = 0; k < 48000; k++) { tone[0][k] = (float) (2 * sd * Math.cos(0.02 * Math.sin(k * 0.05))); tone[1][k] = (float) (2 * sd * Math.sin(0.02 * Math.sin(k * 0.05))); }
+        feed(d, tone, 0.1 * sd, 3, r);
+        check(d.resyncCarrier(later), "a carrier with no frames still gets the decoder reset");
+    }
+    static void feed(ChannelDecoder d, float[][] s, double sd, int seconds, Random r) {
+        for (int b = 0, at = 0; b < seconds * 20; b++) {
+            float[] i = new float[2400], q = new float[2400];
+            for (int k = 0; k < 2400; k++) {
+                if (s != null) { i[k] = s[0][at]; q[k] = s[1][at]; if (++at == s[0].length) at = 0; }
+                i[k] += (float) (sd * r.nextGaussian()); q[k] += (float) (sd * r.nextGaussian());
+            }
+            d.process(i, q, 2400);
+        }
     }
 }

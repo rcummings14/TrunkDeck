@@ -200,7 +200,8 @@ public class AirspyTests {
     static int[] voiceDibits(int seconds, List<String> frames, Random r) {
         List<Integer> d = new ArrayList<>(); int k = 0;
         while (d.size() < seconds * 4800) {
-            byte[][] imbe = new byte[9][18]; for (byte[] f : imbe) r.nextBytes(f);
+            byte[][] imbe = new byte[9][];   // coded like real voice: random bytes would be "repaired"
+            for (int f = 0; f < 9; f++) { int[] u = new int[88]; for (int b = 0; b < 88; b++) u[b] = r.nextInt(2); imbe[f] = p25monitor.edacs.ProVoice.toP25Frame(u); }
             frames.add(key(imbe));
             int[] a = k++ % 2 == 0 ? P25Framer.buildLdu(NAC, P25Framer.DUID_LDU1, imbe, P25Framer.hexbits(new byte[]{0, 0, 0, 0, 0x03, (byte) 0xE9, 0, 0, 1}, 12))
                     : P25Framer.buildLdu(NAC, P25Framer.DUID_LDU2, imbe, P25Framer.hexbits(new byte[12], 16));

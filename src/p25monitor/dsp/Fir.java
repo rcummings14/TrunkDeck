@@ -48,13 +48,20 @@ public final class Fir {
 
     /** Complex FIR filter with integer decimation (D=1 for plain filtering). */
     public static final class Decimator {
-        final float[] h, bi, bq;
+        float[] h;
+        final float[] bi, bq;
         final int d, len;
         int pos, phase;
 
         public Decimator(float[] taps, int decimation) {
             h = taps; d = decimation; len = taps.length;
             bi = new float[2 * len]; bq = new float[2 * len];
+        }
+
+        /** Another filter of the same length, from the next sample on. */
+        void setTaps(float[] taps) {
+            if (taps.length != len) throw new IllegalArgumentException("length");
+            h = taps;
         }
 
         /** Processes n input samples; returns the number of output samples written. */
